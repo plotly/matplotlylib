@@ -1671,6 +1671,24 @@ def test_mixed_cartesian_and_polar_subplots_domain():
     assert plotly_fig.layout.xaxis.domain[1] <= plotly_fig.layout.polar.domain.x[0]
 
 
+def test_polar_bar_converts():
+    """Bars on polar axes convert to barpolar traces with theta in degrees."""
+    theta = np.linspace(0, 2 * np.pi, 8, endpoint=False)
+    heights = np.random.rand(8)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(theta, heights, width=0.6)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    trace = plotly_fig.data[0]
+    assert trace.type == "barpolar"
+    assert trace.subplot == "polar"
+    assert np.allclose(trace.theta[0], 0)
+    assert np.allclose(trace.theta[1], 45)
+    assert np.allclose(trace.r, heights)
+    assert np.allclose(trace.width, np.degrees(0.6))
+
+
 def _polar_axes(mixed):
     """Return a figure and its polar axes, after a cartesian line plot if mixed."""
     if mixed:
@@ -1682,8 +1700,6 @@ def _polar_axes(mixed):
 
 
 _SKIPPED_POLAR_ARTISTS = {
-    "bar": (lambda ax: ax.bar([0.5, 1.5], [1, 2], width=0.5), "Bars on polar"),
-    "hist": (lambda ax: ax.hist([0.5, 1.5, 1.6], bins=3), "Bars on polar"),
     "stairs": (lambda ax: ax.stairs([1, 2], [0, 1, 2]), "Step paths on polar"),
     "xlabel": (lambda ax: ax.set_xlabel("angle"), "Axis labels on polar"),
     "ylabel": (lambda ax: ax.set_ylabel("radius"), "Axis labels on polar"),
@@ -1692,10 +1708,10 @@ _SKIPPED_POLAR_ARTISTS = {
 
 @pytest.mark.parametrize("mixed", [False, True], ids=["polar", "mixed"])
 @pytest.mark.parametrize("name", list(_SKIPPED_POLAR_ARTISTS))
-def test_polar_bars_steps_and_labels_warn_and_are_skipped(name, mixed):
-    """Bars, step paths, and axis labels on polar axes are skipped with a
-    warning; the cartesian subplot of a mixed figure keeps only its own line
-    and has no axis titles."""
+def test_polar_steps_and_labels_warn_and_are_skipped(name, mixed):
+    """Step paths and axis labels on polar axes are skipped with a warning;
+    the cartesian subplot of a mixed figure keeps only its own line and has
+    no axis titles."""
     draw, message = _SKIPPED_POLAR_ARTISTS[name]
     fig, ax = _polar_axes(mixed)
     draw(ax)
