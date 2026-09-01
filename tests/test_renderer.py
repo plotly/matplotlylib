@@ -1731,3 +1731,19 @@ def test_polar_data_text_is_a_paper_annotation(mixed):
     assert annotation.y == pytest.approx(
         domain.y[0] + fy * (domain.y[1] - domain.y[0]), abs=2e-3
     )
+
+
+def test_polar_scatter_converts():
+    """Scatter markers on polar axes convert to scatterpolar marker traces."""
+    theta = np.random.rand(50) * 2 * np.pi
+    r = np.random.rand(50)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.scatter(theta, r)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    trace = plotly_fig.data[0]
+    assert trace.type == "scatterpolar"
+    assert trace.mode == "markers"
+    assert np.allclose(trace.theta, np.degrees(theta))
+    assert np.allclose(trace.r, r)
