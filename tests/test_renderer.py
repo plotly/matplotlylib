@@ -1927,3 +1927,52 @@ def test_polar_rorigin_at_rmin_keeps_no_hole(rmin):
     plotly_fig = mpl_to_plotly(fig)
 
     assert plotly_fig.layout.polar.hole is None
+
+
+def test_figtext_converts():
+    """figtext places text directly on the figure as paper-referenced annotation."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    plt.figtext(0.5, 0.5, "hello")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.annotations) == 1
+    ann = plotly_fig.layout.annotations[0]
+    assert ann.text == "hello"
+    assert ann.xref == "paper"
+    assert ann.yref == "paper"
+    # paper coordinates span the axes area
+    x0, y0, x1, y1 = ax.get_position().extents
+    assert abs(ann.x - (0.5 - x0) / (x1 - x0)) < 1e-2
+    assert abs(ann.y - (0.5 - y0) / (y1 - y0)) < 1e-2
+
+
+def test_figtext_with_axes_converts():
+    """figtext converts alongside regular subplots."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    plt.figtext(0.5, 0.5, "center of figure")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 1
+    assert len(plotly_fig.layout.annotations) == 1
+    ann = plotly_fig.layout.annotations[0]
+    assert ann.text == "center of figure"
+    assert ann.xref == "paper"
+    assert ann.yref == "paper"
+
+
+def test_figtext_dark_background():
+    """figtext under dark_background style preserves white text color and dark backgrounds."""
+    with plt.style.context("dark_background"):
+        fig, ax = plt.subplots()
+        ax.plot([0, 1], [0, 1])
+        plt.figtext(0.5, 0.5, "hello")
+        plotly_fig = mpl_to_plotly(fig)
+        assert len(plotly_fig.layout.annotations) == 1
+        ann = plotly_fig.layout.annotations[0]
+        assert ann.font.color == "#FFFFFF"
+        assert plotly_fig.layout.paper_bgcolor == "#000000"
+        assert plotly_fig.layout.plot_bgcolor == "#000000"
