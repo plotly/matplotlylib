@@ -2187,6 +2187,26 @@ def test_bar3d_disables_mesh_lighting():
     assert trace.lighting.specular == 0.0
 
 
+def test_bar3d_face_colors_follow_faces():
+    """bar3d face colors follow the bar3d face order."""
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection="3d")
+    ax.bar3d([0, 5], [0, 5], [0, 0], 1, 1, 1, color=["red", "blue"])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    trace = plotly_fig.data[0]
+    colors = trace.vertexcolor
+
+    def rgb(color):
+        return tuple(int(x) for x in color[5:-1].split(",")[:3])
+
+    first_bar = [rgb(c) for c in colors[:24]]
+    second_bar = [rgb(c) for c in colors[24:]]
+    assert all(r > b for r, g, b in first_bar)
+    assert all(b > r for r, g, b in second_bar)
+
+
 def test_plot3d_axis_title_fonts():
     """3D axis titles export the font size and color of the axis labels."""
     fig = plt.figure()
