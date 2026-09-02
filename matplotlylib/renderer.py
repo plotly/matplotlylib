@@ -203,10 +203,19 @@ class PlotlyRenderer(Renderer):
         self.axes_list = []
 
     def _convert_x_dates(self, x):
-        """Convert x values to date strings when the x-axis is a date axis."""
+        """Convert x values to date strings when the x-axis is a date axis.
+
+        None values (subpath separators) stay None.
+        """
         if self.x_is_mpl_date:
             formatter = self.current_mpl_ax.get_xaxis().get_major_formatter()
-            x = mpltools.mpl_dates_to_datestrings(x, formatter)
+            if any(val is None for val in x):
+                valid_x = [val for val in x if val is not None]
+                converted = mpltools.mpl_dates_to_datestrings(valid_x, formatter)
+                conv_iter = iter(converted)
+                x = [next(conv_iter) if val is not None else None for val in x]
+            else:
+                x = mpltools.mpl_dates_to_datestrings(x, formatter)
         return x
 
     def _open_polar_axes(self, ax, props):
@@ -1096,7 +1105,11 @@ class PlotlyRenderer(Renderer):
         )
 
     def _draw_filled_path_collection(self, props):
-        """Draw a path collection (e.g. violin plot bodies) as filled polygons."""
+        """Draw a path collection (e.g. violin plot bodies) as filled polygons.
+
+        Each path becomes one trace, with None separating its disjoint
+        subpaths (e.g. the islands and holes of a contourf band).
+        """
         facecolors = mpltools.convert_rgba_array(props["styles"]["facecolor"])
         edgecolors = mpltools.convert_rgba_array(props["styles"]["edgecolor"])
         linewidths = mpltools.convert_linewidth_array(props["styles"]["linewidth"])
