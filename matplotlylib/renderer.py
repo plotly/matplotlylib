@@ -218,8 +218,8 @@ class PlotlyRenderer(Renderer):
         position of angular value 0 and direction setting the direction
         of positive angles, so both are taken from the matplotlib axes
         to map the two coordinate systems onto each other. Background,
-        grid, and frame colors are taken from the matplotlib axes like
-        they are for cartesian axes. Theta limits that span less than the
+        grid, frame, and tick label colors are taken from the matplotlib
+        axes like they are for cartesian axes. Theta limits that span less than the
         full circle set the plotly sector, which is in screen degrees
         counterclockwise from the right. plotly keeps the rotation in
         [-180, 180) and shows the angular ticks whose values lie in the
@@ -272,6 +272,9 @@ class PlotlyRenderer(Renderer):
                 direction=("counterclockwise" if theta_direction >= 0 else "clockwise"),
                 tickvals=[float(t) for t in np.degrees(ax.xaxis.get_majorticklocs())],
                 ticktext=[t.get_text() for t in ax.xaxis.get_majorticklabels()],
+                tickfont=dict(
+                    color=_export_color(axes[0].get("fontcolor") if axes else None)
+                ),
                 showgrid=angular_grid.get("gridOn", True),
                 gridcolor=_export_color(angular_grid.get("color", "#B0B0B0")),
                 showline=frame["visible"] if frame else True,
@@ -288,6 +291,11 @@ class PlotlyRenderer(Renderer):
                     mpltools.convert_mathtext_label(t.get_text())
                     for t in ax.yaxis.get_majorticklabels()
                 ],
+                tickfont=dict(
+                    color=_export_color(
+                        axes[1].get("fontcolor") if len(axes) > 1 else None
+                    )
+                ),
                 showgrid=radial_grid.get("gridOn", True),
                 gridcolor=_export_color(radial_grid.get("color", "#B0B0B0")),
                 showline=False,
