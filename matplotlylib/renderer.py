@@ -1237,7 +1237,10 @@ class PlotlyRenderer(Renderer):
 
         """
         self.msg += "    Attempting to draw a path collection\n"
-        if self.current_is_3d:
+        if self.current_is_3d and hasattr(props["mplobj"], "_offsets3d"):
+            self.msg += "    Drawing a 3d path collection as markers\n"
+            self._draw_3d_markers(props)
+        elif self.current_is_3d:
             self.msg += "    3d path collection, not drawing\n"
             warnings.warn("3d path collections are not supported yet. Not drawing.")
         elif props["offset_coordinates"] == "data":
@@ -1267,6 +1270,44 @@ class PlotlyRenderer(Renderer):
                 "it yet! Plotly can only import path "
                 "collections linked to 'data' coordinates"
             )
+
+    def _draw_3d_markers(self, props):
+        """Draw a 3D path collection (e.g. 3D scatter markers) as a
+        Scatter3d marker trace."""
+        mplobj = props["mplobj"]
+        xs, ys, zs = mplobj._offsets3d
+        markerstyle = mpltools.get_markerstyle_from_collection(props)
+        color = markerstyle["facecolor"]
+        if isinstance(color, list) and len(set(color)) == 1:
+            color = color[0]
+        size = markerstyle["markersize"]
+        if isinstance(size, list) and len(set(size)) == 1:
+            size = size[0]
+        edgecolor = markerstyle["edgecolor"]
+        if isinstance(edgecolor, list) and len(set(edgecolor)) == 1:
+            edgecolor = edgecolor[0]
+        edgewidth = markerstyle["edgewidth"]
+        alpha = props["styles"]["alpha"]
+        self.plotly_fig.add_trace(
+            go.Scatter3d(
+                mode="markers",
+                x=list(xs),
+                y=list(ys),
+                z=list(zs),
+                scene=self.current_3d_subplot,
+                marker=go.scatter3d.Marker(
+                    opacity=alpha if alpha is not None else 1,
+                    color=color,
+                    symbol=mpltools.convert_symbol(markerstyle["marker"]),
+                    size=size,
+                    line=dict(
+                        color=edgecolor,
+                        width=edgewidth,
+                    ),
+                ),
+            )
+        )
+        self.msg += "    Heck yeah, I drew that 3d scatter\n"
 
     def _draw_line_collection(self, props):
         """Draw a path collection without face colors (e.g. contour lines)
