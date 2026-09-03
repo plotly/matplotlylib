@@ -1927,3 +1927,56 @@ def test_polar_rorigin_at_rmin_keeps_no_hole(rmin):
     plotly_fig = mpl_to_plotly(fig)
 
     assert plotly_fig.layout.polar.hole is None
+
+
+def test_pcolormesh_hover_shows_xyz():
+    """pcolormesh hover text shows the cell x, y and z values."""
+    fig, ax = plt.subplots()
+    x = np.linspace(-3, 3, 5)
+    y = np.linspace(-3, 3, 5)
+    X, Y = np.meshgrid(x, y)
+    Z = np.sin(X) * np.cos(Y)
+    ax.pcolormesh(X, Y, Z)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 25
+    for trace in plotly_fig.data:
+        assert trace.hoverinfo == "text"
+        assert trace.text is not None
+        assert trace.text.startswith("x: ")
+        assert "<br>y: " in trace.text
+        assert "<br>z: " in trace.text
+
+
+def test_pcolor_hover_shows_xyz():
+    """pcolor hover text shows the cell x, y and z values."""
+    fig, ax = plt.subplots()
+    ax.pcolor([[1, 2], [3, 4]])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 4
+    for trace in plotly_fig.data:
+        assert trace.hoverinfo == "text"
+        assert trace.text is not None
+        assert trace.text.startswith("x: ")
+        assert "<br>y: " in trace.text
+        assert "<br>z: " in trace.text
+
+
+def test_hist2d_hover_shows_xyz():
+    """hist2d hover text shows the cell x, y and z values."""
+    np.random.seed(0)
+    fig, ax = plt.subplots()
+    ax.hist2d(np.random.randn(100), np.random.randn(100), bins=5)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 25
+    for trace in plotly_fig.data:
+        assert trace.hoverinfo == "text"
+        assert trace.text is not None
+        assert trace.text.startswith("x: ")
+        assert "<br>y: " in trace.text
+        assert "<br>z: " in trace.text

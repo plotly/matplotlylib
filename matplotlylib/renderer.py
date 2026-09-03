@@ -1063,11 +1063,13 @@ class PlotlyRenderer(Renderer):
         dash=None,
         name=None,
         showlegend=None,
+        text=None,
     ):
         """Add a scatter trace outlining a path on the current axes.
 
         The subpaths of the path are separated by None. The path is filled
         with `facecolor`; a facecolor of "none" gives an outline-only trace.
+        A `text` sets the hover text of the trace.
         """
         x = []
         y = []
@@ -1090,6 +1092,8 @@ class PlotlyRenderer(Renderer):
                 ),
                 fill="toself" if filled else None,
                 fillcolor=_export_color(facecolor) if filled else None,
+                text=text,
+                hoverinfo="text" if text is not None else None,
                 xaxis="x{0}".format(self.axis_ct),
                 yaxis="y{0}".format(self.axis_ct),
             )
@@ -1100,6 +1104,13 @@ class PlotlyRenderer(Renderer):
         facecolors = mpltools.convert_rgba_array(props["styles"]["facecolor"])
         edgecolors = mpltools.convert_rgba_array(props["styles"]["edgecolor"])
         linewidths = mpltools.convert_linewidth_array(props["styles"]["linewidth"])
+
+        mplobj = props.get("mplobj")
+        is_mesh = type(mplobj).__name__ in ("QuadMesh", "PolyQuadMesh")
+        z_array = (
+            mplobj.get_array() if is_mesh and hasattr(mplobj, "get_array") else None
+        )
+        flat_z = np.asarray(z_array).ravel() if z_array is not None else None
 
         for i, (verts, codes) in enumerate(props["paths"]):
             facecolor = _per_path(facecolors, i, "rgba(0,0,0,0)")
@@ -1120,12 +1131,31 @@ class PlotlyRenderer(Renderer):
                     )
                 )
                 continue
+            trace_text = None
+            if is_mesh and flat_z is not None and i < len(flat_z):
+                # the cell center is the mean of its corners; a repeated
+                # closing vertex is left out of the mean
+                corners = list(verts)
+                if len(corners) > 1 and np.allclose(corners[0], corners[-1]):
+                    corners = corners[:-1]
+                if corners:
+                    xc = float(np.mean([v[0] for v in corners]))
+                    yc = float(np.mean([v[1] for v in corners]))
+                else:
+                    xc, yc = 0.0, 0.0
+                zc_raw = flat_z[i]
+                if np.ma.is_masked(zc_raw) or np.isnan(zc_raw):
+                    zc_str = "NaN"
+                else:
+                    zc_str = f"{float(zc_raw):g}"
+                trace_text = f"x: {xc:g}<br>y: {yc:g}<br>z: {zc_str}"
             self._add_filled_trace(
                 verts,
                 codes,
                 facecolor=facecolor,
                 edgecolor=edgecolor,
                 linewidth=linewidth,
+                text=trace_text,
             )
 
     def draw_path(self, **props):
