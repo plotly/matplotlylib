@@ -2642,3 +2642,27 @@ def test_plot3d_axis_line_visibility():
     assert scene.xaxis.showline is True
     assert scene.yaxis.showline is True
     assert scene.zaxis.showline is False
+
+
+def test_wireframe_converts():
+    """3D wireframe plots convert to scatter3d line traces."""
+    x = np.linspace(-3, 3, 10)
+    X, Y = np.meshgrid(x, x)
+    Z = np.sin(X) * np.cos(Y)
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection="3d")
+    ax.plot_wireframe(X, Y, Z, color="red", linewidth=2.0)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    traces = plotly_fig.data
+    assert len(traces) == 1
+    assert traces[0].type == "scatter3d"
+    assert traces[0].mode == "lines"
+    assert traces[0].line.color == "#FF0000"
+    assert traces[0].line.width == 2.0
+    # Grid lines are separated by None
+    assert None in traces[0].x
+    assert None in traces[0].y
+    assert None in traces[0].z
+    assert len(traces[0].x) > 0

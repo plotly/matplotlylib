@@ -7,10 +7,12 @@ with the matplotlylib package.
 
 """
 
+from collections import defaultdict
 import math
 import warnings
 
 import matplotlib.patches as mpatches
+import numpy as np
 from matplotlib import lines as mlines
 from matplotlib import colors as mcolors
 from matplotlib import ticker as mticker
@@ -1237,7 +1239,10 @@ class PlotlyRenderer(Renderer):
 
         """
         self.msg += "    Attempting to draw a path collection\n"
-        if self.current_is_3d:
+        if self.current_is_3d and hasattr(props["mplobj"], "_segments3d"):
+            self.msg += "    Drawing a 3d line collection (wireframe)\n"
+            self._draw_wireframe3d(props)
+        elif self.current_is_3d:
             self.msg += "    3d path collection, not drawing\n"
             warnings.warn("3d path collections are not supported yet. Not drawing.")
         elif props["offset_coordinates"] == "data":
@@ -1380,6 +1385,60 @@ class PlotlyRenderer(Renderer):
                 yaxis="y{0}".format(self.axis_ct),
             )
         )
+
+    def _draw_wireframe3d(self, props):
+        """Draw a 3D line collection (e.g. wireframe) as scatter3d line traces."""
+        mplobj = props["mplobj"]
+        segments = getattr(mplobj, "_segments3d", None)
+        if not segments:
+            return
+
+        edgecolors = mplobj.get_edgecolors()
+        linewidths = mplobj.get_linewidth()
+
+        # Group segments by (color, width) to minimize trace count
+        groups = defaultdict(lambda: {"x": [], "y": [], "z": []})
+        valid_segs = []
+        for i, seg in enumerate(segments):
+            seg = np.asarray(seg)
+            if len(seg) == 0:
+                continue
+            valid_segs.append(seg)
+            ec = edgecolors[i % len(edgecolors)] if len(edgecolors) else "blue"
+            color = _export_color(ec)
+            lw = float(linewidths[i % len(linewidths)]) if len(linewidths) else 1.5
+            grp = groups[(color, lw)]
+            if grp["x"]:
+                grp["x"].append(None)
+                grp["y"].append(None)
+                grp["z"].append(None)
+            grp["x"].extend(seg[:, 0])
+            grp["y"].extend(seg[:, 1])
+            grp["z"].extend(seg[:, 2])
+
+        for (color, lw), coords in groups.items():
+            self.plotly_fig.add_trace(
+                go.Scatter3d(
+                    x=coords["x"],
+                    y=coords["y"],
+                    z=coords["z"],
+                    mode="lines",
+                    line=dict(color=color, width=lw),
+                    scene=self.current_3d_subplot,
+                )
+            )
+
+        if valid_segs:
+            stacked = np.vstack(valid_segs)
+            scene = self.plotly_fig["layout"][self.current_3d_subplot]
+            for idx, axis_name in enumerate(["x", "y", "z"]):
+                ax_obj = getattr(scene, f"{axis_name}axis", None)
+                if ax_obj and ax_obj.range:
+                    vmin = float(min(ax_obj.range[0], stacked[:, idx].min()))
+                    vmax = float(max(ax_obj.range[1], stacked[:, idx].max()))
+                    ax_obj.range = [vmin, vmax]
+
+        self.msg += "    Heck yeah, I drew that 3d line collection\n"
 
     def _draw_filled_path_collection(self, props):
         """Draw a path collection (e.g. violin plot bodies) as filled polygons."""
