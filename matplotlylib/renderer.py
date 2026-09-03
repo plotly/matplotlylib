@@ -1237,7 +1237,10 @@ class PlotlyRenderer(Renderer):
 
         """
         self.msg += "    Attempting to draw a path collection\n"
-        if self.current_is_3d:
+        if self.current_is_3d and type(props["mplobj"]).__name__ == "QuadContourSet3D":
+            self.msg += "    Drawing a 3d contour set\n"
+            self._draw_contour3d(props)
+        elif self.current_is_3d:
             self.msg += "    3d path collection, not drawing\n"
             warnings.warn("3d path collections are not supported yet. Not drawing.")
         elif props["offset_coordinates"] == "data":
@@ -1267,6 +1270,52 @@ class PlotlyRenderer(Renderer):
                 "it yet! Plotly can only import path "
                 "collections linked to 'data' coordinates"
             )
+
+    def _draw_contour3d(self, props):
+        """Draw a 3D contour set as scatter3d line traces, one per level.
+
+        matplotlib stores each level's path as 3D vertices, placed at the
+        level height or on the offset plane along zdir. The subpaths of a
+        level are separated by None gaps in that level's trace."""
+        cs = props["mplobj"]
+        if cs.filled:
+            self.msg += "    Filled 3d contours are not supported, not drawing\n"
+            warnings.warn("Filled 3d contours are not supported yet. Not drawing.")
+            return
+        for i, (verts, codes) in enumerate(cs._3dverts_codes):
+            if len(verts) == 0:
+                continue
+            x = []
+            y = []
+            z = []
+            for j, (vx, vy, vz) in enumerate(verts):
+                if codes is not None and codes[j] == 1 and len(x):
+                    x.append(None)
+                    y.append(None)
+                    z.append(None)
+                x.append(vx)
+                y.append(vy)
+                z.append(vz)
+            level = cs._levels[i]
+            color = self._contour_level_color(cs, level, index=i)
+            self.plotly_fig.add_trace(
+                go.Scatter3d(
+                    mode="lines",
+                    x=x,
+                    y=y,
+                    z=z,
+                    scene=self.current_3d_subplot,
+                    line=go.scatter3d.Line(color=color),
+                )
+            )
+        self.msg += "    Heck yeah, I drew that 3d contour set\n"
+
+    def _contour_level_color(self, cs, level, index=0):
+        """Return the plotly color for one contour level."""
+        colors = getattr(cs, "_colors", None)
+        if colors:
+            return _export_color(colors[index % len(colors)])
+        return _export_color(cs.cmap(cs.norm(level)))
 
     def _draw_line_collection(self, props):
         """Draw a path collection without face colors (e.g. contour lines)
