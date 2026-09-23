@@ -1641,3 +1641,31 @@ def test_mixed_style_lines_group_consecutive_matches():
     else:
         # older matplotlib emits one collection per level
         assert dashes == ["5.55px,2.4px"] * 2 + ["solid"] * 2
+
+
+def test_multiple_polar_subplots_domain():
+    """Multiple polar subplots have distinct, non-overlapping domains."""
+    fig, (ax1, ax2) = plt.subplots(1, 2, subplot_kw={"projection": "polar"})
+    ax1.plot([0, 1], [0, 1])
+    ax2.plot([0, 1], [0, 2])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.polar.domain.x is not None
+    assert plotly_fig.layout.polar2.domain.x is not None
+    assert plotly_fig.layout.polar.domain.x[1] <= plotly_fig.layout.polar2.domain.x[0]
+
+
+def test_mixed_cartesian_and_polar_subplots_domain():
+    """Figures with both cartesian and polar subplots assign non-overlapping domains."""
+    fig = plt.figure()
+    ax1 = fig.add_subplot(121)
+    ax2 = fig.add_subplot(122, projection="polar")
+    ax1.plot([0, 1], [0, 1])
+    ax2.plot([0, 1], [0, 2])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.xaxis.domain is not None
+    assert plotly_fig.layout.polar.domain.x is not None
+    assert plotly_fig.layout.xaxis.domain[1] <= plotly_fig.layout.polar.domain.x[0]

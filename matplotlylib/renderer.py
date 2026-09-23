@@ -231,7 +231,13 @@ class PlotlyRenderer(Renderer):
         angular_grid = axes[0].get("grid", {}) if len(axes) > 0 else {}
         radial_grid = axes[1].get("grid", {}) if len(axes) > 1 else {}
         frame = props.get("polar_frame")
+        bounds = props["bounds"]
+        domain = dict(
+            x=mpltools.convert_x_domain(bounds, self.mpl_x_bounds),
+            y=mpltools.convert_y_domain(bounds, self.mpl_y_bounds),
+        )
         self.plotly_fig["layout"][self.current_polar_subplot] = go.layout.Polar(
+            domain=domain,
             bgcolor=_export_color(props["axesbg"]),
             angularaxis=dict(
                 rotation=float(np.degrees(theta_offset)),
