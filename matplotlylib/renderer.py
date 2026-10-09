@@ -14,9 +14,9 @@ import matplotlib.patches as mpatches
 from matplotlib import lines as mlines
 from matplotlib import transforms
 import plotly.graph_objs as go
-from plotly.matplotlylib.mplexporter import Renderer
-from plotly.matplotlylib import mpltools
-from plotly.matplotlylib.mpltools import _export_color
+from matplotlylib.mplexporter import Renderer
+from matplotlylib import mpltools
+from matplotlylib.mpltools import _export_color
 
 # Artist class created by ``Axes.axline``: ``AxLine`` in matplotlib >= 3.8,
 # ``_AxLine`` in earlier versions.

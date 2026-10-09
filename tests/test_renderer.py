@@ -408,7 +408,7 @@ def test_transparent_text_colors_export():
 def test_export_color_maps_colors():
     """_export_color maps matplotlib color strings to plotly colors, keeping
     or overriding the alpha as requested."""
-    from plotly.matplotlylib.mpltools import _export_color
+    from matplotlylib.mpltools import _export_color
 
     expected_mappings = {
         (None, None): None,
@@ -1102,7 +1102,7 @@ def test_dotted_line_dash_converts_to_dot():
 def test_convert_dash_returns_valid_plotly_dash_styles():
     """convert_dash maps standard styles to Plotly names and custom patterns to px lists."""
     import plotly.graph_objs as go
-    from plotly.matplotlylib.mpltools import convert_dash
+    from matplotlylib.mpltools import convert_dash
 
     expected_mappings = {
         "10,0": "solid",
