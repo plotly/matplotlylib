@@ -1110,7 +1110,15 @@ class PlotlyRenderer(Renderer):
         z_array = (
             mplobj.get_array() if is_mesh and hasattr(mplobj, "get_array") else None
         )
-        flat_z = np.asarray(z_array).ravel() if z_array is not None else None
+        flat_z = None
+        if z_array is not None:
+            z_array = np.ma.asarray(z_array)
+            if hasattr(mplobj, "_get_unmasked_polys"):
+                # PolyQuadMesh paths hold only the unmasked cells, in row order
+                unmasked = mplobj._get_unmasked_polys()
+                if z_array.size == unmasked.size:
+                    z_array = z_array.reshape(unmasked.shape)[unmasked]
+            flat_z = z_array.ravel()
 
         for i, (verts, codes) in enumerate(props["paths"]):
             facecolor = _per_path(facecolors, i, "rgba(0,0,0,0)")

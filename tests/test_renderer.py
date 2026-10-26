@@ -1980,3 +1980,41 @@ def test_hist2d_hover_shows_xyz():
         assert trace.text.startswith("x: ")
         assert "<br>y: " in trace.text
         assert "<br>z: " in trace.text
+
+
+def test_pcolor_hover_skips_masked_cells():
+    """pcolor hover text pairs each drawn cell with its own z value."""
+    fig, ax = plt.subplots()
+    z = np.ma.masked_array(
+        [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]],
+        mask=[[False, True, False], [False, False, False]],
+    )
+    ax.pcolor(np.arange(4), np.arange(3), z)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert [trace.text for trace in plotly_fig.data] == [
+        "x: 0.5<br>y: 0.5<br>z: 1",
+        "x: 2.5<br>y: 0.5<br>z: 3",
+        "x: 0.5<br>y: 1.5<br>z: 4",
+        "x: 1.5<br>y: 1.5<br>z: 5",
+        "x: 2.5<br>y: 1.5<br>z: 6",
+    ]
+
+
+def test_pcolormesh_hover_masked_cell_shows_nan():
+    """pcolormesh hover text shows NaN as the z value of masked cells."""
+    fig, ax = plt.subplots()
+    z = np.ma.masked_array(
+        [[1.0, 2.0], [3.0, 4.0]], mask=[[False, True], [False, False]]
+    )
+    ax.pcolormesh(np.arange(3), np.arange(3), z)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert [trace.text for trace in plotly_fig.data] == [
+        "x: 0.5<br>y: 0.5<br>z: 1",
+        "x: 1.5<br>y: 0.5<br>z: NaN",
+        "x: 0.5<br>y: 1.5<br>z: 3",
+        "x: 1.5<br>y: 1.5<br>z: 4",
+    ]
