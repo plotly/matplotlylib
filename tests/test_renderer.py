@@ -2697,3 +2697,24 @@ def test_wireframe_log_axis():
     scene = plotly_fig.layout.scene
     assert scene.zaxis.type == "log"
     np.testing.assert_allclose(scene.zaxis.range, [0, 3])
+
+
+def test_errorbar3d_error_lines():
+    """3D error bars export their error lines as scatter3d line segments."""
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.errorbar([0, 1], [0, 1], [1, 2], zerr=0.5, color="red")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    error_lines = [
+        trace
+        for trace in plotly_fig.data
+        if trace.type == "scatter3d"
+        and trace.line.color == "#FF0000"
+        and None in trace.z
+    ]
+    assert len(error_lines) == 1
+    assert list(error_lines[0].x) == [0, 0, None, 1, 1]
+    assert list(error_lines[0].y) == [0, 0, None, 1, 1]
+    assert list(error_lines[0].z) == [0.5, 1.5, None, 1.5, 2.5]
