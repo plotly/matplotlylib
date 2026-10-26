@@ -915,12 +915,18 @@ class PlotlyRenderer(Renderer):
         base64-encoded PNG at the pixel size of the axes box.  The png spans
         the axes limits and is stretched to fill them.  plotly anchors the
         image at its top left corner, which is at the left x limit and the
-        top y limit.
+        top y limit.  On log axes the position and size are in log10 units,
+        the range units of plotly log axes.
         """
         self.msg += "    Attempting to draw image\n"
         style = props["style"]
         ax = props["mplobj"].axes
-        (x_left, x_right), (y_bottom, y_top) = ax.get_xlim(), ax.get_ylim()
+        x_left, x_right = ax.get_xlim()
+        y_bottom, y_top = ax.get_ylim()
+        if ax.get_xscale() == "log":
+            x_left, x_right = math.log10(x_left), math.log10(x_right)
+        if ax.get_yscale() == "log":
+            y_bottom, y_top = math.log10(y_bottom), math.log10(y_top)
         img = go.layout.Image(
             source="data:image/png;base64,{0}".format(props["imdata"]),
             x=x_left,

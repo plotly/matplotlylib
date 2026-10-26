@@ -2063,3 +2063,23 @@ def test_imshow_png_spans_axes_limits():
     assert np.allclose(png[row, col, :3], im.cmap(1.0)[:3], atol=0.02)
     # x=-2 lies left of the image
     assert not np.allclose(png[row, int(width * 1 / 13), :3], im.cmap(1.0)[:3])
+
+
+def test_imshow_on_log_axes():
+    """On log axes the layout image position and size are in log10 units."""
+    fig, ax = plt.subplots()
+    ax.imshow(
+        np.random.rand(6, 8), extent=(1, 1000, 1, 100), origin="lower", aspect="auto"
+    )
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.xaxis.type == "log"
+    assert plotly_fig.layout.yaxis.type == "log"
+    img = plotly_fig.layout.images[0]
+    assert img.x == pytest.approx(0)
+    assert img.sizex == pytest.approx(3)
+    assert img.y == pytest.approx(2)
+    assert img.sizey == pytest.approx(2)
