@@ -1304,6 +1304,9 @@ class PlotlyRenderer(Renderer):
         if isinstance(edgecolor, list) and len(set(edgecolor)) == 1:
             edgecolor = edgecolor[0]
         edgewidth = markerstyle["edgewidth"]
+        symbol = mpltools.convert_symbol(markerstyle["marker"])
+        if symbol not in _SCATTER3D_SYMBOLS:
+            symbol = "circle"
         # the marker colors carry the collection alpha
         self.plotly_fig.add_trace(
             go.Scatter3d(
@@ -1317,7 +1320,7 @@ class PlotlyRenderer(Renderer):
                     # sizes to 0.7
                     opacity=1,
                     color=color,
-                    symbol=mpltools.convert_symbol(markerstyle["marker"]),
+                    symbol=symbol,
                     size=size,
                     line=dict(
                         color=edgecolor,

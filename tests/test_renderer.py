@@ -2248,6 +2248,21 @@ def test_plot3d_scatter_alpha_rides_in_marker_colors():
     assert marker.opacity == 1
 
 
+@pytest.mark.parametrize(
+    "mpl_marker, symbol",
+    [("^", "circle"), ("*", "circle"), ("s", "square"), ("+", "cross")],
+)
+def test_plot3d_scatter_marker_symbols(mpl_marker, symbol):
+    """3D scatter markers export scatter3d symbols, circles for the rest."""
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.scatter([0, 1], [0, 1], [0, 1], marker=mpl_marker)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.data[0].marker.symbol == symbol
+
+
 def test_plot3d_axis_title_fonts():
     """3D axis titles export the font size and color of the axis labels."""
     fig = plt.figure()
