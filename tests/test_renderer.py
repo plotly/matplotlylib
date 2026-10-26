@@ -2018,3 +2018,17 @@ def test_pcolormesh_hover_masked_cell_shows_nan():
         "x: 0.5<br>y: 1.5<br>z: 3",
         "x: 1.5<br>y: 1.5<br>z: 4",
     ]
+
+
+def test_pcolormesh_hover_date_axis_shows_dates():
+    """pcolormesh hover text on a date x-axis shows the cell x center as a date."""
+    fig, ax = plt.subplots()
+    x = [datetime.datetime(2024, 1, d) for d in (1, 2, 3)]
+    ax.pcolormesh(x, np.arange(2), np.array([[1, 2]]))
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert [trace.text for trace in plotly_fig.data] == [
+        "x: 2024-01-01 12:00:00<br>y: 0.5<br>z: 1",
+        "x: 2024-01-02 12:00:00<br>y: 0.5<br>z: 2",
+    ]

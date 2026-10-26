@@ -1156,7 +1156,10 @@ class PlotlyRenderer(Renderer):
                     zc_str = "NaN"
                 else:
                     zc_str = f"{float(zc_raw):g}"
-                trace_text = f"x: {xc:g}<br>y: {yc:g}<br>z: {zc_str}"
+                xc_str = f"{xc:g}"
+                if self.x_is_mpl_date:
+                    xc_str = str(self._convert_x_dates([xc])[0])
+                trace_text = f"x: {xc_str}<br>y: {yc:g}<br>z: {zc_str}"
             self._add_filled_trace(
                 verts,
                 codes,
