@@ -2294,6 +2294,69 @@ def test_contour3d_negative_levels_dashed():
     assert dashes == {-0.5: "dash", 0.5: "solid"}
 
 
+def _contour3d_figure(**kwargs):
+    x = np.linspace(-3, 3, 30)
+    X, Y = np.meshgrid(x, x)
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection="3d")
+    ax.contour(X, Y, np.sin(X) * np.cos(Y), 4, **kwargs)
+    return fig, ax
+
+
+def test_contour3d_offset_outside_limits_extends_range():
+    """A 3D contour offset below the z limits extends the z range."""
+    fig, ax = _contour3d_figure(zdir="z", offset=-1.5)
+    ax.set_zlim(-1, 1)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    zmin, zmax = plotly_fig.layout.scene.zaxis.range
+    assert zmin <= -1.5
+    assert zmax == 1
+
+
+def test_contour3d_plane_on_axis_limit_sits_inside_range():
+    """A 3D contour plane at the z limit lies inside the scene z range."""
+    fig, ax = _contour3d_figure(zdir="z", offset=-1)
+    ax.set_zlim(-1, 1)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    zmin, zmax = plotly_fig.layout.scene.zaxis.range
+    assert -1.02 < zmin < -1
+    assert zmax == 1
+
+
+def test_contour3d_inverted_axis_range_kept():
+    """3D contours keep an inverted z range in its direction."""
+    fig, ax = _contour3d_figure(zdir="z", offset=-1.5)
+    ax.set_zlim(1, -1)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    zrange = plotly_fig.layout.scene.zaxis.range
+    assert zrange[0] == 1
+    assert zrange[1] <= -1.5
+
+
+def test_contour3d_log_axis_range_kept():
+    """3D contours on a log z axis keep the log range of the axis limits."""
+    x = np.linspace(-3, 3, 30)
+    X, Y = np.meshgrid(x, x)
+    Z = 10 ** (np.sin(X) * np.cos(Y) + 1)
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection="3d")
+    ax.contour(X, Y, Z, [3, 10, 30])
+    ax.set_zscale("log")
+    zmin, zmax = ax.get_zlim()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    zaxis = plotly_fig.layout.scene.zaxis
+    assert zaxis.type == "log"
+    assert zaxis.range == pytest.approx((np.log10(zmin), np.log10(zmax)))
+
+
 def test_plot3d_axis_title_fonts():
     """3D axis titles export the font size and color of the axis labels."""
     fig = plt.figure()

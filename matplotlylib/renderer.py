@@ -1303,9 +1303,11 @@ class PlotlyRenderer(Renderer):
         edgecolors = mpltools.convert_rgba_array(props["styles"]["edgecolor"])
         linewidths = mpltools.convert_linewidth_array(props["styles"]["linewidth"])
         linestyles = props["styles"]["linestyle"]
+        all_verts = []
         for i, (verts, codes) in enumerate(cs._3dverts_codes):
             if len(verts) == 0:
                 continue
+            all_verts.append(np.asarray(verts, dtype=float))
             x = []
             y = []
             z = []
@@ -1331,7 +1333,40 @@ class PlotlyRenderer(Renderer):
                     ),
                 )
             )
+        self._extend_scene_ranges(all_verts)
         self.msg += "    Heck yeah, I drew that 3d contour set\n"
+
+    def _extend_scene_ranges(self, all_verts):
+        """Extend the current scene's axis ranges to contain the vertices.
+
+        Vertices within half a percent of the axis span from a range end,
+        such as contours on the offset plane at an axis limit, get that
+        clearance from it, so plotly draws them whole inside the scene box.
+        Each range keeps its direction, and log axes compare the base-10
+        logarithm of the vertices with their range.
+        """
+        if not all_verts:
+            return
+        scene = self.plotly_fig["layout"][self.current_3d_subplot]
+        stacked = np.vstack(all_verts)
+        for idx, axis_name in enumerate("xyz"):
+            axis = scene[axis_name + "axis"]
+            if not axis.range:
+                continue
+            values = stacked[:, idx]
+            if axis.type == "log":
+                values = np.log10(values[values > 0])
+            values = values[np.isfinite(values)]
+            if len(values) == 0:
+                continue
+            lo, hi = sorted(axis.range)
+            pad = 0.005 * (hi - lo)
+            if values.min() < lo + pad:
+                lo = float(min(lo, values.min()) - pad)
+            if values.max() > hi - pad:
+                hi = float(max(hi, values.max()) + pad)
+            reversed_range = axis.range[0] > axis.range[1]
+            axis.range = [hi, lo] if reversed_range else [lo, hi]
 
     def _draw_line_collection(self, props):
         """Draw a path collection without face colors (e.g. contour lines)
