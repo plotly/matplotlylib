@@ -1692,6 +1692,23 @@ class PlotlyRenderer(Renderer):
                     x, y = props["position"]
                     z = 0.0
                 scene = self.plotly_fig["layout"][self.current_3d_subplot]
+                position = {}
+                for axis_name, val in [("x", x), ("y", y), ("z", z)]:
+                    val = float(val)
+                    ax_obj = scene[axis_name + "axis"]
+                    if ax_obj.type == "log":
+                        if val <= 0:
+                            self.msg += "    3d text at a non-positive log position\n"
+                            return
+                        # log scene axes take positions and ranges in log10 units
+                        val = math.log10(val)
+                    position[axis_name] = val
+                    # plotly displays scene annotations inside the axis ranges
+                    if ax_obj.range:
+                        ax_obj.range = [
+                            min(ax_obj.range[0], val),
+                            max(ax_obj.range[1], val),
+                        ]
                 font_color = _export_color(props["style"]["color"])
                 annotation = go.layout.scene.Annotation(
                     text=(
@@ -1699,9 +1716,9 @@ class PlotlyRenderer(Renderer):
                         if isinstance(props["text"], str)
                         else props["text"]
                     ),
-                    x=float(x),
-                    y=float(y),
-                    z=float(z),
+                    x=position["x"],
+                    y=position["y"],
+                    z=position["z"],
                     opacity=props["style"]["alpha"],
                     showarrow=False,
                     xanchor=props["style"]["halign"],
@@ -1712,12 +1729,6 @@ class PlotlyRenderer(Renderer):
                     ),
                 )
                 scene.annotations += (annotation,)
-                for axis_name, val in [("x", x), ("y", y), ("z", z)]:
-                    ax_obj = getattr(scene, f"{axis_name}axis", None)
-                    if ax_obj and ax_obj.range:
-                        vmin = float(min(ax_obj.range[0], val))
-                        vmax = float(max(ax_obj.range[1], val))
-                        ax_obj.range = [vmin, vmax]
                 self.msg += "    Heck, yeah I drew that 3d annotation\n"
                 return
             else:

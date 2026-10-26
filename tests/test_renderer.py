@@ -2208,6 +2208,40 @@ def test_text3d_converts():
     assert ann.showarrow is False
 
 
+def test_text3d_log_axis():
+    """3D text on a log-scaled axis exports its position in log10 units."""
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    t = np.linspace(0, 1, 20)
+    ax.plot(t, t, 10 ** (3 * t))
+    ax.set_zscale("log")
+    ax.set_zlim(1, 1000)
+    ax.text(0.5, 0.5, 100, "z=100")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    scene = plotly_fig.layout.scene
+    np.testing.assert_allclose(scene.zaxis.range, [0, 3])
+    ann = scene.annotations[0]
+    assert ann.x == 0.5
+    assert ann.y == 0.5
+    assert ann.z == pytest.approx(2)
+
+
+def test_text3d_log_axis_non_positive():
+    """3D text at a non-positive position on a log-scaled axis is skipped."""
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    t = np.linspace(0, 1, 20)
+    ax.plot(t, t, 10 ** (3 * t))
+    ax.set_zscale("log")
+    ax.text(0.5, 0.5, 0, "z=0")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.scene.annotations == ()
+
+
 def test_plot3d_axis_title_fonts():
     """3D axis titles export the font size and color of the axis labels."""
     fig = plt.figure()
