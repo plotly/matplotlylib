@@ -1391,30 +1391,7 @@ class PlotlyRenderer(Renderer):
 
         self.plotly_fig.add_trace(go.Mesh3d(**mesh_kwargs))
 
-        # Handle edgecolors if explicitly specified
-        ec = mplobj.get_edgecolors()
-        if len(ec) > 0 and ec[0][3] > 0:
-            edge_x, edge_y, edge_z = [], [], []
-            for face in faces:
-                for v0, v1 in [
-                    (face[0], face[1]),
-                    (face[1], face[2]),
-                    (face[2], face[0]),
-                ]:
-                    edge_x.extend([v0[0], v1[0], None])
-                    edge_y.extend([v0[1], v1[1], None])
-                    edge_z.extend([v0[2], v1[2], None])
-            self.plotly_fig.add_trace(
-                go.Scatter3d(
-                    x=edge_x,
-                    y=edge_y,
-                    z=edge_z,
-                    mode="lines",
-                    line=dict(color=_export_color(ec[0]), width=1.0),
-                    scene=self.current_3d_subplot,
-                )
-            )
-
+        self._draw_poly3d_edges(mplobj, faces)
         self.msg += "    Heck yeah, I drew that 3d trisurf\n"
         return True
 

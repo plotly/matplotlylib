@@ -2383,6 +2383,36 @@ def test_trisurf3d_cmap_face_colors_keep_alpha():
     assert alphas == [0.4, 0.4]
 
 
+def test_trisurf3d_edges_follow_edge_style():
+    """trisurf3d edges convert to a scatter3d outline with the edge color and
+    line width, hidden from the legend."""
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection="3d")
+    ax.plot_trisurf(
+        [0, 1, 0, 1],
+        [0, 0, 1, 1],
+        [0, 1, 2, 3],
+        color="w",
+        edgecolor="red",
+        linewidth=3,
+        shade=False,
+    )
+    ax.plot([0, 1], [0, 1], [0, 1], label="line")
+    ax.legend()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    line, mesh, edges = plotly_fig.data
+    assert line.name == "line"
+    assert mesh.type == "mesh3d"
+    assert edges.type == "scatter3d"
+    assert edges.line.color == "rgba(255,0,0,1.0)"
+    assert edges.line.width == 3
+    assert edges.showlegend is False
+    # 2 triangles, each a closed loop of 4 points and a gap
+    assert len(edges.x) == 2 * 5
+
+
 def test_plot3d_axis_title_fonts():
     """3D axis titles export the font size and color of the axis labels."""
     fig = plt.figure()
