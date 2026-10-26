@@ -1143,15 +1143,18 @@ class PlotlyRenderer(Renderer):
     def _draw_polar_cap(self, props, xy_pair, color, width):
         """Draw an error-bar cap as a short scatterpolar line trace.
 
-        The cap is a marker path rendered in display space; its outline
-        in display units is in the markerstyle markerpath, so each vertex
-        is placed at the data point's display position and mapped back to
-        polar data coordinates.
+        The cap is a marker path rendered in display space; the markerstyle
+        markerpath holds its outline in points, so each vertex is converted
+        to pixels, placed at the data point's display position and mapped
+        back to polar data coordinates.
         """
         ax = self.current_mpl_ax
         display_point = ax.transData.transform(xy_pair)
+        px_per_point = ax.figure.dpi / 72
         verts = [
-            ax.transData.inverted().transform(display_point + [vx, -vy])
+            ax.transData.inverted().transform(
+                display_point + px_per_point * np.array([vx, -vy])
+            )
             for vx, vy in props["markerstyle"]["markerpath"][0]
         ]
         self.plotly_fig.add_trace(

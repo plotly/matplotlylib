@@ -1238,6 +1238,24 @@ def test_polar_angular_errorbar_is_an_arc():
     assert np.allclose(arc.theta[-1], np.degrees(0.8))
 
 
+@pytest.mark.parametrize("dpi", [72, 100, 200])
+def test_polar_errorbar_cap_length_matches_capsize(dpi):
+    """Polar error bar caps span 2 * capsize points in display pixels."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"}, dpi=dpi)
+    ax.errorbar([np.pi / 2], [0.5], yerr=0.3, capsize=15, fmt="none")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    caps = [
+        t for t in plotly_fig.data if len(t.theta) == 2 and t.theta[0] != t.theta[1]
+    ]
+    assert len(caps) == 2
+    for cap in caps:
+        ends = ax.transData.transform(np.column_stack([np.radians(cap.theta), cap.r]))
+        length = np.hypot(*(ends[1] - ends[0]))
+        assert np.isclose(length, 2 * 15 * dpi / 72)
+
+
 def test_cartesian_grid_with_tuple_color():
     """Cartesian axes with tuple grid colors convert successfully."""
     fig, ax = plt.subplots()
