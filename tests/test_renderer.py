@@ -1299,6 +1299,18 @@ def test_polar_hlines_are_straight():
     assert np.allclose(plotly_fig.data[0].r, [0.5, 0.5])
 
 
+def test_polar_errorbar_caps_carry_alpha():
+    """Polar error bar caps export the error bar alpha in their line color."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.errorbar([0.5], [0.5], yerr=0.1, capsize=5, fmt="none", ecolor="red", alpha=0.4)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 3
+    for trace in plotly_fig.data:
+        assert trace.line.color.replace(" ", "") == "rgba(255,0,0,0.4)"
+
+
 def test_cartesian_grid_with_tuple_color():
     """Cartesian axes with tuple grid colors convert successfully."""
     fig, ax = plt.subplots()

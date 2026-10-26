@@ -742,7 +742,10 @@ class PlotlyRenderer(Renderer):
                         self._draw_polar_cap(
                             props,
                             xy_pair,
-                            _export_color(props["markerstyle"]["edgecolor"]),
+                            _export_color(
+                                props["markerstyle"]["edgecolor"],
+                                props["markerstyle"]["alpha"],
+                            ),
                             props["markerstyle"]["edgewidth"],
                         )
                     self.msg += "    Heck yeah, I drew polar error bar caps\n"
