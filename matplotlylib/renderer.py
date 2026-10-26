@@ -999,10 +999,13 @@ class PlotlyRenderer(Renderer):
         like the hexagon and colored like the mpl bins."""
         mplobj = props["mplobj"]
         colors = mpltools.convert_rgba_array(props["styles"]["facecolor"])
-        x0, y0, x1, y1 = mplobj.get_paths()[0].get_extents().bounds
-        p0 = self.current_mpl_ax.transData.transform((x0, y0))
-        p1 = self.current_mpl_ax.transData.transform((x1, y1))
-        size = max(p1[0] - p0[0], p1[1] - p0[1])
+        hexagon = self.current_mpl_ax.transData.transform(
+            mplobj.get_paths()[0].vertices
+        )
+        width, height = hexagon.max(axis=0) - hexagon.min(axis=0)
+        # plotly's hexagon marker of size s is s pixels tall and
+        # s * sqrt(3) / 2 pixels wide
+        size = max(height, width * 2 / math.sqrt(3))
         offsets = mplobj.get_offsets()
         self.plotly_fig.add_trace(
             go.Scatter(

@@ -1945,9 +1945,26 @@ def test_hexbin_converts():
     assert len(trace.x) == hb.get_offsets().shape[0]
     assert trace.marker.symbol == "hexagon"
     assert len(trace.marker.color) == len(trace.x)
-    path = hb.get_paths()[0]
-    x0, y0, x1, y1 = path.get_extents().bounds
-    p0 = ax.transData.transform((x0, y0))
-    p1 = ax.transData.transform((x1, y1))
-    expected_size = max(p1[0] - p0[0], p1[1] - p0[1])
-    assert abs(trace.marker.size - expected_size) < 1e-6
+
+
+@pytest.mark.parametrize("gridsize", [10, (30, 5)])
+def test_hexbin_markers_cover_the_hexagons(gridsize):
+    """Hexbin markers are as tall as the matplotlib hexagons and at least as
+    wide; plotly's hexagon marker of size s is s pixels tall and
+    s * sqrt(3) / 2 pixels wide."""
+    rng = np.random.default_rng(0)
+    fig, ax = plt.subplots()
+    hb = ax.hexbin(
+        rng.standard_normal(500), rng.standard_normal(500), gridsize=gridsize
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    hexagon = ax.transData.transform(hb.get_paths()[0].vertices)
+    width, height = hexagon.max(axis=0) - hexagon.min(axis=0)
+    size = plotly_fig.data[0].marker.size
+    assert size >= height - 1e-6
+    assert size * np.sqrt(3) / 2 >= width - 1e-6
+    assert size == pytest.approx(height) or size * np.sqrt(3) / 2 == (
+        pytest.approx(width)
+    )
