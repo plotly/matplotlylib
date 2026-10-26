@@ -229,6 +229,24 @@ def _convert_collection_dash(linestyle):
     return ",".join("{0:g}px".format(d) for d in dashes)
 
 
+def _scatter3d_dash(linestyle):
+    """Convert a matplotlib collection line style to a scatter3d dash name.
+
+    scatter3d lines take one of plotly's named dash styles. A dash pattern
+    of four or more entries is a dash-dot, a pattern whose first dash is at
+    most as long as its gap is dotted, and any other pattern is dashed,
+    which matches matplotlib's default dotted, dashed and dash-dot patterns.
+    """
+    dashes = linestyle[1] if linestyle is not None else None
+    if not dashes:
+        return "solid"
+    if len(dashes) >= 4:
+        return "dashdot"
+    if dashes[0] <= dashes[1]:
+        return "dot"
+    return "dash"
+
+
 class PlotlyRenderer(Renderer):
     """A renderer class inheriting from base for rendering mpl plots in plotly.
 
@@ -1283,6 +1301,8 @@ class PlotlyRenderer(Renderer):
             warnings.warn("Filled 3d contours are not supported yet. Not drawing.")
             return
         edgecolors = mpltools.convert_rgba_array(props["styles"]["edgecolor"])
+        linewidths = mpltools.convert_linewidth_array(props["styles"]["linewidth"])
+        linestyles = props["styles"]["linestyle"]
         for i, (verts, codes) in enumerate(cs._3dverts_codes):
             if len(verts) == 0:
                 continue
@@ -1304,7 +1324,11 @@ class PlotlyRenderer(Renderer):
                     y=y,
                     z=z,
                     scene=self.current_3d_subplot,
-                    line=go.scatter3d.Line(color=_per_path(edgecolors, i, None)),
+                    line=go.scatter3d.Line(
+                        color=_per_path(edgecolors, i, None),
+                        width=_per_path(linewidths, i, None),
+                        dash=_scatter3d_dash(_per_path(linestyles, i, None)),
+                    ),
                 )
             )
         self.msg += "    Heck yeah, I drew that 3d contour set\n"

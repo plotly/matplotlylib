@@ -2251,6 +2251,49 @@ def test_contour3d_extended_levels_keep_alpha_and_colors():
         assert a == 0.3
 
 
+def test_contour3d_line_styles_follow_mpl():
+    """3D contour traces carry each level's line width and dash style."""
+    x = np.linspace(-3, 3, 40)
+    X, Y = np.meshgrid(x, x)
+    Z = np.sin(X) * np.cos(Y)
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection="3d")
+    ax.contour(
+        X,
+        Y,
+        Z,
+        [-0.6, -0.2, 0.2, 0.6],
+        colors="k",
+        linestyles=["dotted", "dashed", "solid", "dashdot"],
+        linewidths=[1, 2, 3, 4],
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    styles = {round(t.z[0], 1): (t.line.dash, t.line.width) for t in plotly_fig.data}
+    assert styles == {
+        -0.6: ("dot", 1),
+        -0.2: ("dash", 2),
+        0.2: ("solid", 3),
+        0.6: ("dashdot", 4),
+    }
+
+
+def test_contour3d_negative_levels_dashed():
+    """Monochrome 3D contours draw negative levels dashed like matplotlib."""
+    x = np.linspace(-3, 3, 40)
+    X, Y = np.meshgrid(x, x)
+    Z = np.sin(X) * np.cos(Y)
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection="3d")
+    ax.contour(X, Y, Z, [-0.5, 0.5], colors="k")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    dashes = {t.z[0]: t.line.dash for t in plotly_fig.data}
+    assert dashes == {-0.5: "dash", 0.5: "solid"}
+
+
 def test_plot3d_axis_title_fonts():
     """3D axis titles export the font size and color of the axis labels."""
     fig = plt.figure()
