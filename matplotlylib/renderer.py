@@ -1352,15 +1352,10 @@ class PlotlyRenderer(Renderer):
         j = np.arange(1, 3 * T, 3)
         k = np.arange(2, 3 * T, 3)
 
-        # _faces is in original 3D order; get_facecolors() returns colors
-        # depth-sorted by view direction which would scramble them.
-        # to_rgba(get_array()) or _facecolor3d maintains original face order.
-        if mplobj.get_array() is not None:
-            fc = mplobj.to_rgba(mplobj.get_array())
-        elif hasattr(mplobj, "_facecolor3d") and len(mplobj._facecolor3d) == T:
-            fc = mplobj._facecolor3d
-        else:
-            fc = mplobj.get_facecolors()
+        # _facecolor3d holds the (possibly shaded or colormapped) face colors
+        # with their alpha in the same order as _faces; get_facecolors()
+        # returns them depth-sorted
+        fc = getattr(mplobj, "_facecolor3d", [])
 
         if len(fc) == 0:
             color = "blue"

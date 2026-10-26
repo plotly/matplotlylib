@@ -2368,6 +2368,21 @@ def test_trisurf3d_scene_ranges_follow_axes_limits():
     np.testing.assert_allclose(scene.yaxis.range, ax.get_ylim())
 
 
+def test_trisurf3d_cmap_face_colors_keep_alpha():
+    """Colormapped trisurf3d face colors carry the surface alpha."""
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection="3d")
+    ax.plot_trisurf([0, 1, 0, 1], [0, 0, 1, 1], [0, 1, 2, 3], cmap="viridis", alpha=0.4)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    facecolors = plotly_fig.data[0].facecolor
+    assert len(facecolors) == 2
+    alphas = [float(c[c.rindex(",") + 1 : -1]) for c in facecolors]
+    assert all(c.startswith("rgba(") for c in facecolors)
+    assert alphas == [0.4, 0.4]
+
+
 def test_plot3d_axis_title_fonts():
     """3D axis titles export the font size and color of the axis labels."""
     fig = plt.figure()
