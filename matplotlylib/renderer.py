@@ -919,14 +919,14 @@ class PlotlyRenderer(Renderer):
         the image at its top left corner, which is at the left x limit and
         the top y limit.  On log axes the position and size are in log10
         units, the range units of plotly log axes.  On a date x-axis x is a
-        date string and sizex is in milliseconds.
+        date string and sizex is in milliseconds.  The image alpha is in the
+        png pixels.
         """
         self.msg += "    Attempting to draw image\n"
         if self.axis_ct in self.image_axes:
             self.msg += "    The axes images are already drawn\n"
             return
         self.image_axes.add(self.axis_ct)
-        style = props["style"]
         ax = props["mplobj"].axes
         x_left, x_right = ax.get_xlim()
         y_bottom, y_top = ax.get_ylim()
@@ -947,7 +947,6 @@ class PlotlyRenderer(Renderer):
             sizing="stretch",
             xref="x{0}".format(self.axis_ct),
             yref="y{0}".format(self.axis_ct),
-            opacity=style["alpha"] if style["alpha"] is not None else 1,
             layer="below",
         )
         self.plotly_fig["layout"]["images"] += (img,)

@@ -2139,3 +2139,17 @@ def test_imshow_images_of_one_axes_share_one_png():
     height, width = png.shape[:2]
     assert np.allclose(png[height // 2, int(width * 2 / 9)], [0, 0, 0, 1])
     assert np.allclose(png[height // 2, int(width * 7 / 9)], [1, 1, 1, 1])
+
+
+def test_imshow_alpha_rides_in_the_png():
+    """Image alpha exports in the png pixels and the layout image is opaque."""
+    fig, ax = plt.subplots()
+    ax.imshow(np.zeros((6, 8)), cmap="gray", alpha=0.5)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    img = plotly_fig.layout.images[0]
+    assert img.opacity in (None, 1)
+    png = _decode_layout_image(img)
+    height, width = png.shape[:2]
+    assert png[height // 2, width // 2, 3] == pytest.approx(0.5, abs=0.01)
