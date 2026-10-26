@@ -2263,6 +2263,21 @@ def test_plot3d_scatter_marker_symbols(mpl_marker, symbol):
     assert plotly_fig.data[0].marker.symbol == symbol
 
 
+def test_plot3d_scatter_legend_handles_stay_out_of_the_scene():
+    """3D scatter legend entries convert to the native plotly legend."""
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.scatter([0, 1], [0, 1], [0, 1], label="first")
+    ax.scatter([1, 2], [0, 1], [0, 1], label="second")
+    ax.legend()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.showlegend is True
+    assert len(plotly_fig.data) == 2
+    assert [list(t.x) for t in plotly_fig.data] == [[0, 1], [1, 2]]
+
+
 def test_plot3d_axis_title_fonts():
     """3D axis titles export the font size and color of the axis labels."""
     fig = plt.figure()

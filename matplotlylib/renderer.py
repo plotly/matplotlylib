@@ -1238,8 +1238,11 @@ class PlotlyRenderer(Renderer):
         """
         self.msg += "    Attempting to draw a path collection\n"
         if self.current_is_3d and hasattr(props["mplobj"], "_offsets3d"):
-            self.msg += "    Drawing a 3d path collection as markers\n"
-            self._draw_3d_markers(props)
+            if self._processing_legend:
+                self.msg += "    Using native legend\n"
+            else:
+                self.msg += "    Drawing a 3d path collection as markers\n"
+                self._draw_3d_markers(props)
         elif self.current_is_3d:
             self.msg += "    3d path collection, not drawing\n"
             warnings.warn("3d path collections are not supported yet. Not drawing.")
