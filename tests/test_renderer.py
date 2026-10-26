@@ -2208,6 +2208,33 @@ def test_plot3d_scatter_converts():
     assert np.allclose(trace.z, z)
 
 
+def test_plot3d_scatter_colors_and_sizes_follow_their_points():
+    """Per-point colors and sizes of a 3D scatter stay with their points."""
+    x = np.array([3.0, 2.0, 1.0, 0.0])
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.scatter(
+        x,
+        np.zeros(4),
+        x,
+        c=["red", "green", "blue", "black"],
+        s=[400, 200, 100, 30],
+        depthshade=False,
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    trace = plotly_fig.data[0]
+    by_x = {
+        px: (color, size)
+        for px, color, size in zip(trace.x, trace.marker.color, trace.marker.size)
+    }
+    assert by_x[3.0] == ("rgba(255,0,0,1.0)", 20.0)
+    assert by_x[2.0] == ("rgba(0,128,0,1.0)", np.sqrt(200))
+    assert by_x[1.0] == ("rgba(0,0,255,1.0)", 10.0)
+    assert by_x[0.0] == ("rgba(0,0,0,1.0)", np.sqrt(30))
+
+
 def test_plot3d_axis_title_fonts():
     """3D axis titles export the font size and color of the axis labels."""
     fig = plt.figure()

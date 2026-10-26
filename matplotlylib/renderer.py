@@ -1276,14 +1276,31 @@ class PlotlyRenderer(Renderer):
         Scatter3d marker trace."""
         mplobj = props["mplobj"]
         xs, ys, zs = mplobj._offsets3d
+        # matplotlib sorts the per-point colors and sizes by depth when it
+        # draws; _z_markers_idx[k] is the point index of the k-th sorted value
+        order = getattr(mplobj, "_z_markers_idx", None)
+
+        def point_order(values):
+            if (
+                not isinstance(values, list)
+                or order is None
+                or isinstance(order, slice)
+                or len(values) != len(order)
+            ):
+                return values
+            restored = [None] * len(values)
+            for k, i in enumerate(order):
+                restored[i] = values[k]
+            return restored
+
         markerstyle = mpltools.get_markerstyle_from_collection(props)
-        color = markerstyle["facecolor"]
+        color = point_order(markerstyle["facecolor"])
         if isinstance(color, list) and len(set(color)) == 1:
             color = color[0]
-        size = markerstyle["markersize"]
+        size = point_order(markerstyle["markersize"])
         if isinstance(size, list) and len(set(size)) == 1:
             size = size[0]
-        edgecolor = markerstyle["edgecolor"]
+        edgecolor = point_order(markerstyle["edgecolor"])
         if isinstance(edgecolor, list) and len(set(edgecolor)) == 1:
             edgecolor = edgecolor[0]
         edgewidth = markerstyle["edgewidth"]
