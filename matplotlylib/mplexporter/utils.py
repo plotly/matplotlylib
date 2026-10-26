@@ -403,20 +403,12 @@ def image_to_base64(image):
     ax = image.axes
     binary_buffer = io.BytesIO()
 
-    # Render the axes region at the figure dpi so the exported png has the
-    # same pixel dimensions it is displayed at.  The axes limits are
-    # temporarily set to the image extent, ordered like the current limits,
-    # so the image fills the rendered box in the orientation the axes show
-    # it.  savefig takes bbox_inches in inches, so the display-space axes
-    # bbox is converted via the figure dpi scale transform.
-    xlim, ylim = ax.get_xlim(), ax.get_ylim()
-    left, right, bottom, top = image.get_extent()
-    ax.set_xlim(sorted((left, right), reverse=bool(ax.xaxis_inverted())))
-    ax.set_ylim(sorted((bottom, top), reverse=bool(ax.yaxis_inverted())))
+    # Render the axes region at the figure dpi, so the png shows the image
+    # as the axes display it, at the pixel size of the axes box.  savefig
+    # takes bbox_inches in inches, so the display-space axes bbox is
+    # converted via the figure dpi scale transform.
     bbox_inches = ax.bbox.transformed(ax.figure.dpi_scale_trans.inverted())
     ax.figure.savefig(binary_buffer, format="png", bbox_inches=bbox_inches)
-    ax.set_xlim(xlim)
-    ax.set_ylim(ylim)
 
     binary_buffer.seek(0)
     return base64.b64encode(binary_buffer.read()).decode("utf-8")

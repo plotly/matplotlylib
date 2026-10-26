@@ -911,24 +911,22 @@ class PlotlyRenderer(Renderer):
     def draw_image(self, **props):
         """Draw an mpl image as a plotly layout image.
 
-        The exporter renders the mpl image to a base64-encoded PNG at the
-        pixel size of the axes box, which is placed at the image extent in
-        data coordinates and stretched to fill it exactly.  plotly anchors
-        the image at its top left corner, so x and y are the extent edges
-        drawn at the left and top of the axes.
+        The exporter renders the axes region holding the mpl image to a
+        base64-encoded PNG at the pixel size of the axes box.  The png spans
+        the axes limits and is stretched to fill them.  plotly anchors the
+        image at its top left corner, which is at the left x limit and the
+        top y limit.
         """
         self.msg += "    Attempting to draw image\n"
         style = props["style"]
         ax = props["mplobj"].axes
-        left, right, bottom, top = props["extent"]
-        x_edges = sorted((left, right), reverse=bool(ax.xaxis_inverted()))
-        y_edges = sorted((bottom, top), reverse=not ax.yaxis_inverted())
+        (x_left, x_right), (y_bottom, y_top) = ax.get_xlim(), ax.get_ylim()
         img = go.layout.Image(
             source="data:image/png;base64,{0}".format(props["imdata"]),
-            x=x_edges[0],
-            y=y_edges[0],
-            sizex=abs(right - left),
-            sizey=abs(top - bottom),
+            x=x_left,
+            y=y_top,
+            sizex=abs(x_right - x_left),
+            sizey=abs(y_top - y_bottom),
             sizing="stretch",
             xref="x{0}".format(self.axis_ct),
             yref="y{0}".format(self.axis_ct),

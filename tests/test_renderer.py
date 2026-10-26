@@ -2037,3 +2037,29 @@ def test_imshow_png_follows_inverted_axis():
     top_left = png[int(height * 0.05), int(width * 0.05), :3]
     assert np.allclose(bottom_left, im.cmap(1.0)[:3], atol=0.02)
     assert np.allclose(top_left, im.cmap(0.0)[:3], atol=0.02)
+
+
+def test_imshow_png_spans_axes_limits():
+    """The png shows the axes view and spans the axes limits, so images that
+    fill part of the view keep their position and size."""
+    data = np.zeros((6, 8))
+    data[0, 0] = 1
+    fig, ax = plt.subplots()
+    im = ax.imshow(data)
+    ax.set_xlim(-3, 10)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    img = plotly_fig.layout.images[0]
+    assert img.x == -3
+    assert img.sizex == 13
+    assert img.y == -0.5
+    assert img.sizey == 6
+    png = _decode_layout_image(img)
+    height, width = png.shape[:2]
+    # the center of the data[0, 0] cell at x=0, y=0
+    row = int(height * (0 + 0.5) / 6)
+    col = int(width * (0 + 3) / 13)
+    assert np.allclose(png[row, col, :3], im.cmap(1.0)[:3], atol=0.02)
+    # x=-2 lies left of the image
+    assert not np.allclose(png[row, int(width * 1 / 13), :3], im.cmap(1.0)[:3])
