@@ -2232,6 +2232,60 @@ def test_bar3d_flat_and_tiny_bars_convert(x, dx, dz):
     np.testing.assert_allclose(sorted(set(trace.z)), sorted(set([0] + dz)))
 
 
+def test_bar3d_edges_convert_to_lines():
+    """bar3d edge colors convert to a scatter3d trace outlining every face,
+    one trace per edge color."""
+    fig = plt.figure()
+    ax = fig.add_subplot(121, projection="3d")
+    ax.bar3d([0, 2], [0, 0], [0, 0], 1, 1, [1, 2], edgecolor="k", linewidth=2)
+    ax2 = fig.add_subplot(122, projection="3d")
+    ax2.bar3d(
+        [0],
+        [0],
+        [0],
+        1,
+        1,
+        1,
+        edgecolor=["red"] * 3 + ["blue"] * 3,
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    mesh, edges, mesh2, *edges2 = plotly_fig.data
+    assert mesh.type == mesh2.type == "mesh3d"
+    assert edges.type == "scatter3d"
+    assert edges.mode == "lines"
+    assert edges.line.color == "rgba(0,0,0,1.0)"
+    assert edges.line.width == 2
+    assert edges.scene == mesh.scene
+    # 2 bars x 6 faces, each a closed loop of 5 points and a gap
+    assert len(edges.x) == 12 * 6
+    loop = list(zip(edges.x, edges.y, edges.z))[:5]
+    assert loop[0] == loop[4]
+    assert {tuple(round(c, 6) for c in v) for v in loop[:4]} == {
+        (0, 0, 0),
+        (0, 1, 0),
+        (1, 1, 0),
+        (1, 0, 0),
+    }
+    assert edges.x[5] is None
+    assert [e.line.color for e in edges2] == ["rgba(255,0,0,1.0)", "rgba(0,0,255,1.0)"]
+    assert [len(e.x) for e in edges2] == [3 * 6, 3 * 6]
+    assert all(e.scene == mesh2.scene for e in edges2)
+
+
+@pytest.mark.parametrize("kwargs", [{}, {"edgecolor": "none"}])
+def test_bar3d_without_edges_has_only_mesh(kwargs):
+    """bar3d boxes with face-colored or 'none' edges convert to a lone mesh."""
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection="3d")
+    ax.bar3d([0], [0], [0], 1, 1, 1, **kwargs)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert [t.type for t in plotly_fig.data] == ["mesh3d"]
+
+
 def test_plot3d_axis_title_fonts():
     """3D axis titles export the font size and color of the axis labels."""
     fig = plt.figure()
