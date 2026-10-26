@@ -1312,6 +1312,9 @@ class PlotlyRenderer(Renderer):
         if edgecolor == []:
             edgecolor = "rgba(0,0,0,0)"
         edgewidth = markerstyle["edgewidth"]
+        if hasattr(edgewidth, "__len__"):
+            # scatter3d markers take a single line width
+            edgewidth = max(edgewidth)
         symbol = mpltools.convert_symbol(markerstyle["marker"])
         if symbol not in _SCATTER3D_SYMBOLS:
             symbol = "circle"

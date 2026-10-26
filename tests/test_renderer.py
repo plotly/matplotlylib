@@ -2315,6 +2315,17 @@ def test_plot3d_scatter_hollow_markers():
     assert marker.line.color == "rgba(255,0,0,1.0)"
 
 
+def test_plot3d_scatter_per_point_edge_widths():
+    """3D scatters with per-point edge widths export the widest one."""
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.scatter([0, 1, 2], [0, 1, 2], [0, 1, 2], edgecolors="k", linewidths=[1, 3, 2])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.data[0].marker.line.width == 3
+
+
 def test_plot3d_axis_title_fonts():
     """3D axis titles export the font size and color of the axis labels."""
     fig = plt.figure()
