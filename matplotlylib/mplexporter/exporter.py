@@ -274,11 +274,14 @@ class Exporter(object):
             for path in processed_paths
         ]
 
-        if ax.name == "polar" and isinstance(
-            collection, matplotlib.collections.LineCollection
+        if (
+            ax.name == "polar"
+            and isinstance(collection, matplotlib.collections.LineCollection)
+            and force_pathtrans is None
+            and collection.get_transform().contains_branch(ax.transData)
         ):
-            # line collection segments on polar axes are (theta, r) data,
-            # but _prepare_points reports display coordinates
+            # segments of line collections in polar data coordinates are
+            # (theta, r) data, but _prepare_points reports display coordinates
             path_coords = "data"
             processed_paths = [
                 (

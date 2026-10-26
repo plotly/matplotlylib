@@ -1256,6 +1256,21 @@ def test_polar_errorbar_cap_length_matches_capsize(dpi):
         assert np.isclose(length, 2 * 15 * dpi / 72)
 
 
+def test_polar_errorbar_with_legend_converts_axes_segments_only():
+    """Polar error bars with a legend export one trace per error bar
+    segment on the axes."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.errorbar([0.5, 2.0], [0.5, 0.7], xerr=0.2, yerr=0.1, fmt="o", label="data")
+    ax.legend()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    lines = [t for t in plotly_fig.data if t.mode == "lines"]
+    assert len(lines) == 4
+    rmax = ax.get_rmax()
+    assert all(0 <= r <= rmax for t in lines for r in t.r)
+
+
 def test_cartesian_grid_with_tuple_color():
     """Cartesian axes with tuple grid colors convert successfully."""
     fig, ax = plt.subplots()

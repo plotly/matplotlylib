@@ -969,7 +969,11 @@ class PlotlyRenderer(Renderer):
 
         """
         self.msg += "    Attempting to draw a path collection\n"
-        if self.current_is_polar and type(props["mplobj"]).__name__ == "LineCollection":
+        if (
+            self.current_is_polar
+            and type(props["mplobj"]).__name__ == "LineCollection"
+            and props["path_coordinates"] == "data"
+        ):
             self.msg += "    Drawing polar line collection as lines\n"
             self._draw_polar_line_collection(props)
         elif props["offset_coordinates"] == "data":
