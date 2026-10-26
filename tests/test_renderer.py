@@ -1976,3 +1976,31 @@ def test_figtext_dark_background():
         assert ann.font.color == "#FFFFFF"
         assert plotly_fig.layout.paper_bgcolor == "#000000"
         assert plotly_fig.layout.plot_bgcolor == "#000000"
+
+
+@pytest.mark.parametrize(
+    "make_transform",
+    [
+        lambda fig, ax: ax.transData,
+        lambda fig, ax: ax.transAxes,
+        lambda fig, ax: fig.transFigure
+        + transforms.ScaledTranslation(0.5, 0.25, fig.dpi_scale_trans),
+    ],
+    ids=["transData", "transAxes", "transFigure_offset"],
+)
+def test_figtext_other_transforms_position(make_transform):
+    """Figure texts with axes or offset transforms are placed at their anchor point."""
+    from matplotlylib.mpltools import display_to_paper
+
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    text = fig.text(0.2, 0.8, "anchored", transform=make_transform(fig, ax))
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    ann = plotly_fig.layout.annotations[0]
+    x_px, y_px = text.get_transform().transform(text.get_position())
+    expected = display_to_paper(x_px, y_px, plotly_fig.layout)
+    assert (ann.xref, ann.yref) == ("paper", "paper")
+    assert abs(ann.x - expected[0]) < 1e-6
+    assert abs(ann.y - expected[1]) < 1e-6
