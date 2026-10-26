@@ -564,8 +564,8 @@ class PlotlyRenderer(Renderer):
             bar = go.Barpolar(
                 theta=[np.degrees(b["x0"] + (b["x1"] - b["x0"]) / 2) for b in trace],
                 r=[b["y1"] - b["y0"] for b in trace],
-                base=trace[0]["y0"],
-                width=np.degrees(trace[0]["x1"] - trace[0]["x0"]),
+                base=[b["y0"] for b in trace],
+                width=[np.degrees(b["x1"] - b["x0"]) for b in trace],
                 subplot=self.current_polar_subplot,
                 marker=go.barpolar.Marker(
                     color=_export_color(trace[0]["facecolor"]),

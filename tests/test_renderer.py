@@ -1689,6 +1689,40 @@ def test_polar_bar_converts():
     assert np.allclose(trace.width, np.degrees(0.6))
 
 
+def test_polar_bar_per_bar_widths_and_bottoms():
+    """Polar bars export the width and bottom of every bar."""
+    theta = np.linspace(0, 2 * np.pi, 4, endpoint=False)
+    heights = np.array([3.0, -2.0, 4.0, 1.0])
+    widths = np.array([0.2, 0.4, 0.6, 0.8])
+    bottoms = np.array([0.0, 5.0, 1.0, 2.0])
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(theta, heights, width=widths, bottom=bottoms)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    trace = plotly_fig.data[0]
+    assert np.allclose(trace.theta, np.degrees(theta))
+    assert np.allclose(trace.width, np.degrees(widths))
+    assert np.allclose(trace.base, np.minimum(bottoms, bottoms + heights))
+    assert np.allclose(trace.r, np.abs(heights))
+
+
+def test_polar_stacked_bars_keep_bottoms():
+    """Stacked polar bars start where matplotlib draws them."""
+    theta = np.linspace(0, 2 * np.pi, 3, endpoint=False)
+    lower = np.array([3.0, 5.0, 2.0])
+    upper = np.array([1.0, 2.0, 3.0])
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(theta, lower, width=0.8)
+    ax.bar(theta, upper, width=0.8, bottom=lower)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert np.allclose(plotly_fig.data[0].base, 0)
+    assert np.allclose(plotly_fig.data[1].base, lower)
+    assert np.allclose(plotly_fig.data[1].r, upper)
+
+
 def _polar_axes(mixed):
     """Return a figure and its polar axes, after a cartesian line plot if mixed."""
     if mixed:
