@@ -1333,8 +1333,46 @@ class PlotlyRenderer(Renderer):
                 scene=self.current_3d_subplot,
             )
         )
+        self._draw_poly3d_edges(mplobj, faces)
         self.msg += "    Heck yeah, I drew that 3d bar chart\n"
         return True
+
+    def _draw_poly3d_edges(self, mplobj, faces):
+        """Draw the edges of 3d polygon faces as scatter3d line traces.
+
+        Each face is outlined by a closed loop, and the loops are split by
+        gaps into one trace per edge color. The outlined faces are those with
+        a nonzero edge alpha in collections that carry their own edge colors.
+        """
+        edges3d = getattr(mplobj, "_edgecolor3d", [])
+        if len(edges3d) == 0:
+            return
+        edgecolors = mpltools.convert_rgba_array(edges3d)
+        if not isinstance(edgecolors, list):
+            edgecolors = [edgecolors]
+        loops = {}
+        for face_index, face in enumerate(faces):
+            index = face_index % len(edges3d)
+            if edges3d[index][3] == 0:
+                continue
+            loop = loops.setdefault(edgecolors[index], ([], [], []))
+            for coords, values in zip(loop, zip(*face, face[0])):
+                coords.extend(values)
+                coords.append(None)
+        width = mplobj.get_linewidth()[0]
+        for color, (x, y, z) in loops.items():
+            self.plotly_fig.add_trace(
+                go.Scatter3d(
+                    x=x,
+                    y=y,
+                    z=z,
+                    mode="lines",
+                    line=go.scatter3d.Line(color=color, width=width),
+                    showlegend=False,
+                    hoverinfo="skip",
+                    scene=self.current_3d_subplot,
+                )
+            )
 
     def _draw_line_collection(self, props):
         """Draw a path collection without face colors (e.g. contour lines)
