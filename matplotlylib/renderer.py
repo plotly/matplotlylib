@@ -1010,7 +1010,7 @@ class PlotlyRenderer(Renderer):
                 y=[o[1] for o in offsets],
                 mode="markers",
                 marker=go.scatter.Marker(
-                    symbol="hexagon2",
+                    symbol="hexagon",
                     size=size,
                     color=colors,
                     line=go.scatter.marker.Line(width=0),

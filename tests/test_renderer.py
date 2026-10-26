@@ -1943,7 +1943,7 @@ def test_hexbin_converts():
     assert trace.type == "scatter"
     assert trace.mode == "markers"
     assert len(trace.x) == hb.get_offsets().shape[0]
-    assert trace.marker.symbol == "hexagon2"
+    assert trace.marker.symbol == "hexagon"
     assert len(trace.marker.color) == len(trace.x)
     path = hb.get_paths()[0]
     x0, y0, x1, y1 = path.get_extents().bounds
