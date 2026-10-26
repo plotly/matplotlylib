@@ -1968,3 +1968,23 @@ def test_hexbin_markers_cover_the_hexagons(gridsize):
     assert size == pytest.approx(height) or size * np.sqrt(3) / 2 == (
         pytest.approx(width)
     )
+
+
+@pytest.mark.parametrize("scale", ["xscale", "yscale"])
+def test_hexbin_log_axis_markers_sit_at_the_bin_centers(scale):
+    """On log axes matplotlib keeps hexbin offsets as log10 values; the
+    markers sit at the bin centers in data coordinates."""
+    rng = np.random.default_rng(0)
+    x = 10 ** rng.uniform(0, 3, 500)
+    y = 10 ** rng.uniform(0, 3, 500)
+    fig, ax = plt.subplots()
+    hb = ax.hexbin(x, y, gridsize=8, **{scale: "log"})
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    trace = plotly_fig.data[0]
+    offsets = hb.get_offsets()
+    centers_x = 10 ** offsets[:, 0] if scale == "xscale" else offsets[:, 0]
+    centers_y = 10 ** offsets[:, 1] if scale == "yscale" else offsets[:, 1]
+    assert np.allclose(trace.x, centers_x)
+    assert np.allclose(trace.y, centers_y)

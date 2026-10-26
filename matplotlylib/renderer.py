@@ -995,8 +995,8 @@ class PlotlyRenderer(Renderer):
         """Draw a hexbin PolyCollection as hexagon-marker scatter points.
 
         A hexbin is a single hexagon path stamped at every bin offset with a
-        per-bin face color, so it converts to markers at the offsets sized
-        like the hexagon and colored like the mpl bins."""
+        per-bin face color, so it converts to markers at the bin centers,
+        sized like the hexagon and colored like the mpl bins."""
         mplobj = props["mplobj"]
         colors = mpltools.convert_rgba_array(props["styles"]["facecolor"])
         hexagon = self.current_mpl_ax.transData.transform(
@@ -1006,11 +1006,16 @@ class PlotlyRenderer(Renderer):
         # plotly's hexagon marker of size s is s pixels tall and
         # s * sqrt(3) / 2 pixels wide
         size = max(height, width * 2 / math.sqrt(3))
-        offsets = mplobj.get_offsets()
+        # the offset transform maps the offsets (log10 values on log axes)
+        # to pixel displacements of the hexagon
+        centers = self.current_mpl_ax.transData.inverted().transform(
+            (hexagon.min(axis=0) + hexagon.max(axis=0)) / 2
+            + mplobj.get_offset_transform().transform(mplobj.get_offsets())
+        )
         self.plotly_fig.add_trace(
             go.Scatter(
-                x=[o[0] for o in offsets],
-                y=[o[1] for o in offsets],
+                x=centers[:, 0],
+                y=centers[:, 1],
                 mode="markers",
                 marker=go.scatter.Marker(
                     symbol="hexagon",
