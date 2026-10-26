@@ -2083,3 +2083,19 @@ def test_imshow_on_log_axes():
     assert img.sizex == pytest.approx(3)
     assert img.y == pytest.approx(2)
     assert img.sizey == pytest.approx(2)
+
+
+def test_imshow_on_date_x_axis():
+    """On a date x-axis the layout image x is a date string and sizex is in
+    milliseconds, the units of plotly date axes."""
+    t0 = mdates.date2num(datetime.datetime(2024, 1, 1))
+    fig, ax = plt.subplots()
+    ax.imshow(np.random.rand(6, 8), extent=(t0, t0 + 8, 0, 6), aspect="auto")
+    ax.xaxis_date()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.xaxis.type == "date"
+    img = plotly_fig.layout.images[0]
+    assert img.x == "2024-01-01 00:00:00"
+    assert img.sizex == pytest.approx(8 * 24 * 60 * 60 * 1000)

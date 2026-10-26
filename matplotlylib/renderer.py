@@ -916,7 +916,8 @@ class PlotlyRenderer(Renderer):
         the axes limits and is stretched to fill them.  plotly anchors the
         image at its top left corner, which is at the left x limit and the
         top y limit.  On log axes the position and size are in log10 units,
-        the range units of plotly log axes.
+        the range units of plotly log axes.  On a date x-axis x is a date
+        string and sizex is in milliseconds.
         """
         self.msg += "    Attempting to draw image\n"
         style = props["style"]
@@ -927,11 +928,15 @@ class PlotlyRenderer(Renderer):
             x_left, x_right = math.log10(x_left), math.log10(x_right)
         if ax.get_yscale() == "log":
             y_bottom, y_top = math.log10(y_bottom), math.log10(y_top)
+        sizex = abs(x_right - x_left)
+        if self.x_is_mpl_date:
+            # mpl dates are in days, plotly date axes in milliseconds
+            sizex *= 24 * 60 * 60 * 1000
         img = go.layout.Image(
             source="data:image/png;base64,{0}".format(props["imdata"]),
-            x=x_left,
+            x=self._convert_x_dates([x_left])[0],
             y=y_top,
-            sizex=abs(x_right - x_left),
+            sizex=sizex,
             sizey=abs(y_top - y_bottom),
             sizing="stretch",
             xref="x{0}".format(self.axis_ct),
