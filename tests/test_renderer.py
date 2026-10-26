@@ -1943,7 +1943,7 @@ def test_imshow_converts():
     assert img.source.startswith("data:image/png;base64,")
     left, right, bottom, top = im.get_extent()
     assert img.x == min(left, right)
-    assert img.y == min(bottom, top)
+    assert img.y == top
     assert img.sizex == abs(right - left)
     assert img.sizey == abs(top - bottom)
     assert img.sizing == "stretch"
@@ -1983,3 +1983,57 @@ def test_imshow_extent_left_right_bottom_top():
     assert img.x == 10
     assert img.sizex == 20
     assert img.sizey == 5
+
+
+def _decode_layout_image(img):
+    import base64
+    import io
+
+    from matplotlib import image as mpimg
+
+    data = img.source.split(",", 1)[1]
+    return mpimg.imread(io.BytesIO(base64.b64decode(data)), format="png")
+
+
+@pytest.mark.parametrize(
+    "origin, extent, expected_x, expected_y",
+    [
+        ("upper", None, -0.5, -0.5),
+        ("lower", None, -0.5, 5.5),
+        ("upper", (30, 10, 0, 5), 30, 5),
+    ],
+)
+def test_imshow_anchored_at_top_left_corner(origin, extent, expected_x, expected_y):
+    """The layout image is anchored at the image corner drawn at the top left
+    of the axes, which plotly places at the top left of the image."""
+    fig, ax = plt.subplots()
+    ax.imshow(np.random.rand(6, 8), origin=origin, extent=extent)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    img = plotly_fig.layout.images[0]
+    assert img.xanchor in (None, "left")
+    assert img.yanchor in (None, "top")
+    assert img.x == expected_x
+    assert img.y == expected_y
+
+
+def test_imshow_png_follows_inverted_axis():
+    """The png shows the image in the orientation of the axes it is drawn on."""
+    data = np.zeros((6, 8))
+    data[0, 0] = 1
+    fig, ax = plt.subplots()
+    im = ax.imshow(data)
+    ax.invert_yaxis()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    img = plotly_fig.layout.images[0]
+    assert img.y == 5.5
+    png = _decode_layout_image(img)
+    height, width = png.shape[:2]
+    # row 0 is drawn at the bottom of the inverted axes
+    bottom_left = png[int(height * 0.95), int(width * 0.05), :3]
+    top_left = png[int(height * 0.05), int(width * 0.05), :3]
+    assert np.allclose(bottom_left, im.cmap(1.0)[:3], atol=0.02)
+    assert np.allclose(top_left, im.cmap(0.0)[:3], atol=0.02)

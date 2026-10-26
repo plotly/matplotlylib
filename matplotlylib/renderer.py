@@ -913,15 +913,20 @@ class PlotlyRenderer(Renderer):
 
         The exporter renders the mpl image to a base64-encoded PNG at the
         pixel size of the axes box, which is placed at the image extent in
-        data coordinates and stretched to fill it exactly.
+        data coordinates and stretched to fill it exactly.  plotly anchors
+        the image at its top left corner, so x and y are the extent edges
+        drawn at the left and top of the axes.
         """
         self.msg += "    Attempting to draw image\n"
         style = props["style"]
+        ax = props["mplobj"].axes
         left, right, bottom, top = props["extent"]
+        x_edges = sorted((left, right), reverse=bool(ax.xaxis_inverted()))
+        y_edges = sorted((bottom, top), reverse=not ax.yaxis_inverted())
         img = go.layout.Image(
             source="data:image/png;base64,{0}".format(props["imdata"]),
-            x=min(left, right),
-            y=min(bottom, top),
+            x=x_edges[0],
+            y=y_edges[0],
             sizex=abs(right - left),
             sizey=abs(top - bottom),
             sizing="stretch",
