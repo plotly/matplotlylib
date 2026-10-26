@@ -1723,6 +1723,40 @@ def test_polar_stacked_bars_keep_bottoms():
     assert np.allclose(plotly_fig.data[1].r, upper)
 
 
+def test_polar_bar_per_bar_face_and_edge_colors():
+    """Polar bars export the face and edge color of every bar."""
+    theta = np.linspace(0, 2 * np.pi, 3, endpoint=False)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(
+        theta,
+        [1, 2, 3],
+        width=0.5,
+        color=["red", "green", "blue"],
+        edgecolor=["black", "none", (0, 0, 1, 0.5)],
+        linewidth=2,
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    marker = plotly_fig.data[0].marker
+    assert marker.color == ("#FF0000", "#008000", "#0000FF")
+    assert marker.line.color == ("#000000", "rgba(0,0,0,0)", "rgba(0, 0, 255, 0.5)")
+    assert marker.line.width == (2, 2, 2)
+
+
+def test_polar_bar_alpha_rides_in_colors():
+    """Polar bars with alpha export the alpha in the face and edge colors."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar([0, 1], [1, 2], width=0.5, color="red", edgecolor="black", alpha=0.4)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    trace = plotly_fig.data[0]
+    assert trace.opacity is None
+    assert trace.marker.color == ("rgba(255, 0, 0, 0.4)",) * 2
+    assert trace.marker.line.color == ("rgba(0, 0, 0, 0.4)",) * 2
+
+
 def _polar_axes(mixed):
     """Return a figure and its polar axes, after a cartesian line plot if mixed."""
     if mixed:

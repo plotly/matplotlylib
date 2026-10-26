@@ -568,8 +568,11 @@ class PlotlyRenderer(Renderer):
                 width=[np.degrees(b["x1"] - b["x0"]) for b in trace],
                 subplot=self.current_polar_subplot,
                 marker=go.barpolar.Marker(
-                    color=_export_color(trace[0]["facecolor"]),
-                    line=dict(width=trace[0]["edgewidth"]),
+                    color=[_export_color(b["facecolor"]) for b in trace],
+                    line=dict(
+                        color=[_export_color(b["edgecolor"]) for b in trace],
+                        width=[b["edgewidth"] for b in trace],
+                    ),
                 ),
             )
             self.plotly_fig.add_trace(bar)
