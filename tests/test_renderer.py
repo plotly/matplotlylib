@@ -1271,6 +1271,21 @@ def test_polar_errorbar_with_legend_converts_axes_segments_only():
     assert all(0 <= r <= rmax for t in lines for r in t.r)
 
 
+def test_polar_eventplot_converts():
+    """Event plots on polar axes convert to scatterpolar line traces."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.eventplot([0.5, 1.5, 3.0], lineoffsets=0.6, linelengths=0.4)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 3
+    for trace, theta in zip(plotly_fig.data, [0.5, 1.5, 3.0]):
+        assert trace.type == "scatterpolar"
+        assert trace.mode == "lines"
+        assert np.allclose(trace.theta, np.degrees(theta))
+        assert np.allclose(sorted(trace.r), [0.4, 0.8])
+
+
 def test_cartesian_grid_with_tuple_color():
     """Cartesian axes with tuple grid colors convert successfully."""
     fig, ax = plt.subplots()

@@ -10,6 +10,7 @@ with the matplotlylib package.
 import math
 import warnings
 
+from matplotlib import collections as mcollections
 import matplotlib.patches as mpatches
 from matplotlib import lines as mlines
 from matplotlib import transforms
@@ -971,7 +972,7 @@ class PlotlyRenderer(Renderer):
         self.msg += "    Attempting to draw a path collection\n"
         if (
             self.current_is_polar
-            and type(props["mplobj"]).__name__ == "LineCollection"
+            and isinstance(props["mplobj"], mcollections.LineCollection)
             and props["path_coordinates"] == "data"
         ):
             self.msg += "    Drawing polar line collection as lines\n"
