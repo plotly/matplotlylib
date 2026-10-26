@@ -1324,6 +1324,19 @@ def test_polar_errorbar_segments_are_hidden_from_legend():
     assert all(t.showlegend is False for t in lines)
 
 
+def test_polar_errorbar_dashed_lines():
+    """Dashed polar error bar lines export their dash pattern."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    container = ax.errorbar([0.5], [0.5], yerr=0.1, fmt="none")
+    container.lines[2][0].set_linestyle("--")
+    offset, dashes = container.lines[2][0].get_linestyle()[0]
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 1
+    assert plotly_fig.data[0].line.dash == ",".join(f"{d:g}px" for d in dashes)
+
+
 def test_cartesian_grid_with_tuple_color():
     """Cartesian axes with tuple grid colors convert successfully."""
     fig, ax = plt.subplots()

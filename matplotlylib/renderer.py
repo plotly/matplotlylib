@@ -1133,11 +1133,13 @@ class PlotlyRenderer(Renderer):
         """
         edgecolors = mpltools.convert_rgba_array(props["styles"]["edgecolor"])
         linewidths = mpltools.convert_linewidth_array(props["styles"]["linewidth"])
+        linestyles = props["styles"].get("linestyle")
         mpl_paths = props["mplobj"].get_paths()
 
         for i, (verts, codes) in enumerate(props["paths"]):
             color = _per_path(edgecolors, i, "rgba(0,0,0,0)")
             width = _per_path(linewidths, i, 1)
+            dash = _convert_collection_dash(_per_path(linestyles, i, None))
             interpolation_steps = mpl_paths[i]._interpolation_steps
             theta = []
             r = []
@@ -1158,7 +1160,9 @@ class PlotlyRenderer(Renderer):
                     theta=theta,
                     r=r,
                     mode="lines",
-                    line=go.scatterpolar.Line(color=_export_color(color), width=width),
+                    line=go.scatterpolar.Line(
+                        color=_export_color(color), width=width, dash=dash
+                    ),
                     subplot=self.current_polar_subplot,
                     showlegend=False,
                 )
