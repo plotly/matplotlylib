@@ -2235,6 +2235,19 @@ def test_plot3d_scatter_colors_and_sizes_follow_their_points():
     assert by_x[0.0] == ("rgba(0,0,0,1.0)", np.sqrt(30))
 
 
+def test_plot3d_scatter_alpha_rides_in_marker_colors():
+    """3D scatter alpha is exported once, in the marker colors."""
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.scatter([0, 1], [0, 1], [0, 1], color="red", alpha=0.3, depthshade=False)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    marker = plotly_fig.data[0].marker
+    assert marker.color == "rgba(255,0,0,0.3)"
+    assert marker.opacity == 1
+
+
 def test_plot3d_axis_title_fonts():
     """3D axis titles export the font size and color of the axis labels."""
     fig = plt.figure()

@@ -1304,7 +1304,7 @@ class PlotlyRenderer(Renderer):
         if isinstance(edgecolor, list) and len(set(edgecolor)) == 1:
             edgecolor = edgecolor[0]
         edgewidth = markerstyle["edgewidth"]
-        alpha = props["styles"]["alpha"]
+        # the marker colors carry the collection alpha
         self.plotly_fig.add_trace(
             go.Scatter3d(
                 mode="markers",
@@ -1313,7 +1313,9 @@ class PlotlyRenderer(Renderer):
                 z=list(zs),
                 scene=self.current_3d_subplot,
                 marker=go.scatter3d.Marker(
-                    opacity=alpha if alpha is not None else 1,
+                    # plotly defaults the opacity of markers with per-point
+                    # sizes to 0.7
+                    opacity=1,
                     color=color,
                     symbol=mpltools.convert_symbol(markerstyle["marker"]),
                     size=size,
