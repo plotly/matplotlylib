@@ -1662,7 +1662,14 @@ class PlotlyRenderer(Renderer):
                     "        Skipping legend text annotation (using native legend)\n"
                 )
                 return
-            if props["coordinates"] != "data" or self.current_is_polar:
+            # on 3d axes, 2d data coordinates (e.g. ax.annotate) are positions
+            # in the projected view, which map to paper coordinates
+            is_text3d = hasattr(props["mplobj"], "get_position_3d")
+            if (
+                props["coordinates"] != "data"
+                or self.current_is_polar
+                or (self.current_is_3d and not is_text3d)
+            ):
                 self.msg += "        Text object isn't on cartesian 'data' axes\n"
                 if self.all_3d and props["coordinates"] == "axes":
                     x_px, y_px = (
@@ -1684,13 +1691,7 @@ class PlotlyRenderer(Renderer):
                 yanchor = mpltools.convert_va(props["style"]["valign"])
             elif self.current_is_3d:
                 self.msg += "        Drawing 3d text as scene annotation\n"
-                if hasattr(props.get("mplobj"), "get_position_3d"):
-                    x, y, z = props["mplobj"].get_position_3d()
-                elif hasattr(props.get("mplobj"), "_position3d"):
-                    x, y, z = props["mplobj"]._position3d
-                else:
-                    x, y = props["position"]
-                    z = 0.0
+                x, y, z = props["mplobj"].get_position_3d()
                 scene = self.plotly_fig["layout"][self.current_3d_subplot]
                 position = {}
                 for axis_name, val in [("x", x), ("y", y), ("z", z)]:

@@ -2242,6 +2242,26 @@ def test_text3d_log_axis_non_positive():
     assert plotly_fig.layout.scene.annotations == ()
 
 
+def test_annotate_on_3d_axes():
+    """ax.annotate on a 3D axes exports a paper annotation at the mpl position."""
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.plot([0, 1], [0, 1], [0, 1])
+    ann = ax.annotate("note", xy=(0.02, -0.03))
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.scene.annotations == ()
+    (exported,) = plotly_fig.layout.annotations
+    assert exported.text == "note"
+    assert exported.xref == "paper"
+    assert exported.yref == "paper"
+    x_px, y_px = ann.get_transform().transform((0.02, -0.03))
+    width, height = fig.get_size_inches() * fig.dpi
+    assert exported.x == pytest.approx(x_px / width)
+    assert exported.y == pytest.approx(y_px / height)
+
+
 def test_plot3d_axis_title_fonts():
     """3D axis titles export the font size and color of the axis labels."""
     fig = plt.figure()
