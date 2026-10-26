@@ -1420,15 +1420,6 @@ class PlotlyRenderer(Renderer):
                 )
             )
 
-        # Expand axis ranges if needed
-        scene = self.plotly_fig["layout"][self.current_3d_subplot]
-        for idx, axis_name in enumerate(["x", "y", "z"]):
-            ax_obj = getattr(scene, f"{axis_name}axis", None)
-            if ax_obj and ax_obj.range:
-                vmin = float(min(ax_obj.range[0], verts[:, idx].min()))
-                vmax = float(max(ax_obj.range[1], verts[:, idx].max()))
-                ax_obj.range = [vmin, vmax]
-
         self.msg += "    Heck yeah, I drew that 3d trisurf\n"
         return True
 

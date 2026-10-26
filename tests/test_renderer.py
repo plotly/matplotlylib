@@ -2350,6 +2350,24 @@ def test_trisurf3d_face_colors_follow_faces():
     assert c1[1] > c0[1]
 
 
+def test_trisurf3d_scene_ranges_follow_axes_limits():
+    """Scene axis ranges of a trisurf plot are the matplotlib axes limits,
+    in log10 units on a log axis."""
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection="3d")
+    ax.plot_trisurf([0, 2, 0, 2], [0, 0, 2, 2], [1, 10, 100, 1000])
+    ax.set_zscale("log")
+    ax.set_xlim(0, 1)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    scene = plotly_fig.layout.scene
+    assert scene.zaxis.type == "log"
+    np.testing.assert_allclose(scene.zaxis.range, np.log10(ax.get_zlim()))
+    np.testing.assert_allclose(scene.xaxis.range, [0, 1])
+    np.testing.assert_allclose(scene.yaxis.range, ax.get_ylim())
+
+
 def test_plot3d_axis_title_fonts():
     """3D axis titles export the font size and color of the axis labels."""
     fig = plt.figure()
