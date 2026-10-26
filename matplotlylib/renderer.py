@@ -1282,8 +1282,8 @@ class PlotlyRenderer(Renderer):
         """Draw a bar3d collection as a mesh3d trace of the box faces.
 
         matplotlib's bar3d appends the six faces of each bar consecutively.
-        Plotly has no bar3d trace type, so each group of six faces that
-        closes into a box of eight corners is drawn as a flat-shaded mesh.
+        Each group of six faces whose corners form an axis-aligned box is
+        drawn as flat-shaded mesh faces.
         Returns True when the whole collection is such a set of boxes, and
         False otherwise.
         """
@@ -1306,8 +1306,9 @@ class PlotlyRenderer(Renderer):
         triangles = []
         for start in range(0, len(faces), 6):
             box = faces[start : start + 6]
-            corners = np.unique(box.reshape(-1, 3).round(6), axis=0)
-            if len(corners) != 8:
+            # the corners of an axis-aligned box take at most two values
+            # per coordinate (one for a zero-size side)
+            if any(len(np.unique(box[..., axis])) > 2 for axis in range(3)):
                 return False
             for face_index, face in enumerate(box):
                 base = len(verts)
