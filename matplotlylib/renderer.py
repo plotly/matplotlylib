@@ -201,6 +201,7 @@ class PlotlyRenderer(Renderer):
         self._processing_legend = False
         self._legend_visible = False
         self.axes_list = []
+        self.image_axes = set()
 
     def _convert_x_dates(self, x):
         """Convert x values to date strings when the x-axis is a date axis."""
@@ -912,14 +913,19 @@ class PlotlyRenderer(Renderer):
         """Draw an mpl image as a plotly layout image.
 
         The exporter renders the axes region holding the mpl image to a
-        base64-encoded PNG at the pixel size of the axes box.  The png spans
-        the axes limits and is stretched to fill them.  plotly anchors the
-        image at its top left corner, which is at the left x limit and the
-        top y limit.  On log axes the position and size are in log10 units,
-        the range units of plotly log axes.  On a date x-axis x is a date
-        string and sizex is in milliseconds.
+        base64-encoded PNG at the pixel size of the axes box.  The png holds
+        all images of the axes, so each axes gets one layout image.  The png
+        spans the axes limits and is stretched to fill them.  plotly anchors
+        the image at its top left corner, which is at the left x limit and
+        the top y limit.  On log axes the position and size are in log10
+        units, the range units of plotly log axes.  On a date x-axis x is a
+        date string and sizex is in milliseconds.
         """
         self.msg += "    Attempting to draw image\n"
+        if self.axis_ct in self.image_axes:
+            self.msg += "    The axes images are already drawn\n"
+            return
+        self.image_axes.add(self.axis_ct)
         style = props["style"]
         ax = props["mplobj"].axes
         x_left, x_right = ax.get_xlim()

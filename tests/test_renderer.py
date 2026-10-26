@@ -2099,3 +2099,43 @@ def test_imshow_on_date_x_axis():
     img = plotly_fig.layout.images[0]
     assert img.x == "2024-01-01 00:00:00"
     assert img.sizex == pytest.approx(8 * 24 * 60 * 60 * 1000)
+
+
+def test_imshow_png_holds_only_the_image():
+    """The png holds the image pixels only; the axes background and the other
+    artists of the figure are transparent in it."""
+    fig, ax = plt.subplots()
+    ax.imshow(np.zeros((6, 8)), cmap="gray")
+    ax.set_xlim(-3, 10)
+    ax.plot([0, 7], [0, 5], "r-", lw=5)
+    ax.text(3, 3, "label", color="r", fontsize=30)
+    ax.grid(True, color="r")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    png = _decode_layout_image(plotly_fig.layout.images[0])
+    height, width = png.shape[:2]
+    red = (png[..., 0] > 0.5) & (png[..., 1] < 0.3) & (png[..., 3] > 0)
+    assert not red.any()
+    # left of the image (x=-2) the png is transparent
+    assert png[height // 2, int(width * 1 / 13), 3] == 0
+    # inside the image the png is opaque black
+    assert np.allclose(png[height // 2, width // 2], [0, 0, 0, 1])
+
+
+def test_imshow_images_of_one_axes_share_one_png():
+    """The images of one axes export as one layout image whose png holds all
+    of them."""
+    fig, ax = plt.subplots()
+    ax.imshow(np.zeros((6, 8)), extent=(0, 4, 0, 3), cmap="gray")
+    ax.imshow(np.zeros((6, 8)), extent=(5, 9, 0, 3), cmap="gray_r")
+    ax.set_xlim(0, 9)
+    ax.set_ylim(0, 3)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.images) == 1
+    png = _decode_layout_image(plotly_fig.layout.images[0])
+    height, width = png.shape[:2]
+    assert np.allclose(png[height // 2, int(width * 2 / 9)], [0, 0, 0, 1])
+    assert np.allclose(png[height // 2, int(width * 7 / 9)], [1, 1, 1, 1])

@@ -388,7 +388,8 @@ def get_legend_properties(ax, legend):
 
 def image_to_base64(image):
     """
-    Convert a matplotlib image to a base64 png representation
+    Convert the images of the axes holding a matplotlib image to a base64
+    png representation
 
     Parameters
     ----------
@@ -406,9 +407,25 @@ def image_to_base64(image):
     # Render the axes region at the figure dpi, so the png shows the image
     # as the axes display it, at the pixel size of the axes box.  savefig
     # takes bbox_inches in inches, so the display-space axes bbox is
-    # converted via the figure dpi scale transform.
-    bbox_inches = ax.bbox.transformed(ax.figure.dpi_scale_trans.inverted())
-    ax.figure.savefig(binary_buffer, format="png", bbox_inches=bbox_inches)
+    # converted via the figure dpi scale transform.  All artists of the
+    # figure other than the images of the axes, the figure and axes
+    # backgrounds included, are hidden while rendering, so the png holds
+    # the pixels of the axes images on a transparent background.
+    fig = ax.figure
+    shown = [fig, ax] + ax.images
+    hidden = [
+        artist
+        for artist in fig.findobj()
+        if artist not in shown and artist.get_visible()
+    ]
+    for artist in hidden:
+        artist.set_visible(False)
+    try:
+        bbox_inches = ax.bbox.transformed(fig.dpi_scale_trans.inverted())
+        fig.savefig(binary_buffer, format="png", bbox_inches=bbox_inches)
+    finally:
+        for artist in hidden:
+            artist.set_visible(True)
 
     binary_buffer.seek(0)
     return base64.b64encode(binary_buffer.read()).decode("utf-8")
