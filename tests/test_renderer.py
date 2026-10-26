@@ -2741,3 +2741,16 @@ def test_wireframe_legend_label():
     assert len(unlabeled) == 1
     assert unlabeled[0].name is None
     assert unlabeled[0].showlegend is False
+
+
+def test_wireframe_none_color():
+    """A wireframe with color 'none' exports transparent lines."""
+    X, Y = np.meshgrid(np.arange(3), np.arange(3))
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.plot_wireframe(X, Y, X * Y, color="none")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 1
+    assert plotly_fig.data[0].line.color == "rgba(0,0,0,0)"

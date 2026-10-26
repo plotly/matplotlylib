@@ -1402,7 +1402,7 @@ class PlotlyRenderer(Renderer):
             seg = np.asarray(seg)
             if len(seg) == 0:
                 continue
-            ec = edgecolors[i % len(edgecolors)] if len(edgecolors) else "blue"
+            ec = edgecolors[i % len(edgecolors)] if len(edgecolors) else "none"
             color = _export_color(ec)
             lw = float(linewidths[i % len(linewidths)]) if len(linewidths) else 1.5
             grp = groups[(color, lw)]
