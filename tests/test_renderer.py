@@ -2666,3 +2666,34 @@ def test_wireframe_converts():
     assert None in traces[0].y
     assert None in traces[0].z
     assert len(traces[0].x) > 0
+
+
+def test_wireframe_keeps_axes_limits():
+    """Wireframe scene ranges are the matplotlib axes limits."""
+    x = np.linspace(-3, 3, 10)
+    X, Y = np.meshgrid(x, x)
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.plot_wireframe(X, Y, np.sin(X) * np.cos(Y))
+    ax.set_zlim(-0.5, 0.5)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    np.testing.assert_allclose(plotly_fig.layout.scene.zaxis.range, [-0.5, 0.5])
+
+
+def test_wireframe_log_axis():
+    """A wireframe on a log-scaled 3D axis keeps the log10 scene range."""
+    x = np.linspace(0, 1, 10)
+    X, Y = np.meshgrid(x, x)
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.plot_wireframe(X, Y, 10 ** (3 * X))
+    ax.set_zscale("log")
+    ax.set_zlim(1, 1000)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    scene = plotly_fig.layout.scene
+    assert scene.zaxis.type == "log"
+    np.testing.assert_allclose(scene.zaxis.range, [0, 3])

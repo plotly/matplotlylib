@@ -1398,12 +1398,10 @@ class PlotlyRenderer(Renderer):
 
         # Group segments by (color, width) to minimize trace count
         groups = defaultdict(lambda: {"x": [], "y": [], "z": []})
-        valid_segs = []
         for i, seg in enumerate(segments):
             seg = np.asarray(seg)
             if len(seg) == 0:
                 continue
-            valid_segs.append(seg)
             ec = edgecolors[i % len(edgecolors)] if len(edgecolors) else "blue"
             color = _export_color(ec)
             lw = float(linewidths[i % len(linewidths)]) if len(linewidths) else 1.5
@@ -1427,16 +1425,6 @@ class PlotlyRenderer(Renderer):
                     scene=self.current_3d_subplot,
                 )
             )
-
-        if valid_segs:
-            stacked = np.vstack(valid_segs)
-            scene = self.plotly_fig["layout"][self.current_3d_subplot]
-            for idx, axis_name in enumerate(["x", "y", "z"]):
-                ax_obj = getattr(scene, f"{axis_name}axis", None)
-                if ax_obj and ax_obj.range:
-                    vmin = float(min(ax_obj.range[0], stacked[:, idx].min()))
-                    vmax = float(max(ax_obj.range[1], stacked[:, idx].max()))
-                    ax_obj.range = [vmin, vmax]
 
         self.msg += "    Heck yeah, I drew that 3d line collection\n"
 
