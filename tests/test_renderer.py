@@ -2213,6 +2213,44 @@ def test_contour3d_converts():
     assert any(None in t.x for t in traces)
 
 
+def test_contour3d_level_colors_follow_mpl():
+    """3D contour traces take each level's color from the drawn edge colors."""
+    x = np.linspace(-3, 3, 40)
+    X, Y = np.meshgrid(x, x)
+    Z = np.exp(-(X**2 + Y**2) / 3) * np.cos(X) * 2
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection="3d")
+    ax.contour(X, Y, Z, [-1, 0, 1], colors=["#ff0000", "#00ff00", "#0000ff"])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    colors = {t.z[0]: t.line.color for t in plotly_fig.data}
+    assert colors == {0.0: "rgba(0,255,0,1.0)", 1.0: "rgba(0,0,255,1.0)"}
+
+
+def test_contour3d_extended_levels_keep_alpha_and_colors():
+    """3D contours with extend and alpha export mpl's level colors with alpha."""
+    x = np.linspace(-3, 3, 40)
+    X, Y = np.meshgrid(x, x)
+    Z = np.exp(-(X**2 + Y**2) / 3) * np.cos(X) * 2
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection="3d")
+    cs = ax.contour(
+        X, Y, Z, [-1.5, -0.5, 0.5, 1.5], extend="both", cmap="viridis", alpha=0.3
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    levels = list(cs.levels)
+    for trace in plotly_fig.data:
+        r, g, b, a = cs.get_edgecolor()[levels.index(trace.z[0])]
+        expected = "rgba({0},{1},{2},{3})".format(
+            int(r * 255), int(g * 255), int(b * 255), a
+        )
+        assert trace.line.color == expected
+        assert a == 0.3
+
+
 def test_plot3d_axis_title_fonts():
     """3D axis titles export the font size and color of the axis labels."""
     fig = plt.figure()

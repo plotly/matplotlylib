@@ -1282,6 +1282,7 @@ class PlotlyRenderer(Renderer):
             self.msg += "    Filled 3d contours are not supported, not drawing\n"
             warnings.warn("Filled 3d contours are not supported yet. Not drawing.")
             return
+        edgecolors = mpltools.convert_rgba_array(props["styles"]["edgecolor"])
         for i, (verts, codes) in enumerate(cs._3dverts_codes):
             if len(verts) == 0:
                 continue
@@ -1296,8 +1297,6 @@ class PlotlyRenderer(Renderer):
                 x.append(vx)
                 y.append(vy)
                 z.append(vz)
-            level = cs._levels[i]
-            color = self._contour_level_color(cs, level, index=i)
             self.plotly_fig.add_trace(
                 go.Scatter3d(
                     mode="lines",
@@ -1305,17 +1304,10 @@ class PlotlyRenderer(Renderer):
                     y=y,
                     z=z,
                     scene=self.current_3d_subplot,
-                    line=go.scatter3d.Line(color=color),
+                    line=go.scatter3d.Line(color=_per_path(edgecolors, i, None)),
                 )
             )
         self.msg += "    Heck yeah, I drew that 3d contour set\n"
-
-    def _contour_level_color(self, cs, level, index=0):
-        """Return the plotly color for one contour level."""
-        colors = getattr(cs, "_colors", None)
-        if colors:
-            return _export_color(colors[index % len(colors)])
-        return _export_color(cs.cmap(cs.norm(level)))
 
     def _draw_line_collection(self, props):
         """Draw a path collection without face colors (e.g. contour lines)
