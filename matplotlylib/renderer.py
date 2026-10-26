@@ -1119,18 +1119,33 @@ class PlotlyRenderer(Renderer):
         )
 
     def _draw_polar_line_collection(self, props):
-        """Draw line collection segments (e.g. polar error bars) as lines."""
+        """Draw line collection segments (e.g. polar error bars) as lines.
+
+        matplotlib draws a segment of constant radius as an arc when its
+        path has more than one interpolation step (polar angular error
+        bars); such segments are sampled every 2 degrees. Other segments
+        with interpolation steps are split into that many pieces, and
+        segments of paths with one interpolation step are exported as
+        their end points.
+        """
         edgecolors = mpltools.convert_rgba_array(props["styles"]["edgecolor"])
         linewidths = mpltools.convert_linewidth_array(props["styles"]["linewidth"])
+        mpl_paths = props["mplobj"].get_paths()
 
         for i, (verts, codes) in enumerate(props["paths"]):
             color = _per_path(edgecolors, i, "rgba(0,0,0,0)")
             width = _per_path(linewidths, i, 1)
+            interpolation_steps = mpl_paths[i]._interpolation_steps
             theta = []
             r = []
             for p0, p1 in zip(verts, verts[1:]):
-                dtheta = np.degrees(p1[0] - p0[0])
-                steps = max(1, int(np.ceil(abs(dtheta) / 2)))
+                if interpolation_steps == 1:
+                    steps = 1
+                elif p0[1] == p1[1]:
+                    dtheta = np.degrees(p1[0] - p0[0])
+                    steps = max(1, int(np.ceil(abs(dtheta) / 2)))
+                else:
+                    steps = interpolation_steps
                 for k in range(steps + 1):
                     fraction = k / steps
                     theta.append(np.degrees(p0[0] + fraction * (p1[0] - p0[0])))

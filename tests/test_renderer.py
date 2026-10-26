@@ -1286,6 +1286,19 @@ def test_polar_eventplot_converts():
         assert np.allclose(sorted(trace.r), [0.4, 0.8])
 
 
+def test_polar_hlines_are_straight():
+    """Horizontal lines on polar axes export their two end points, which
+    plotly joins with a straight line like matplotlib does."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.hlines(0.5, 0.2, 2.5)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 1
+    assert np.allclose(plotly_fig.data[0].theta, np.degrees([0.2, 2.5]))
+    assert np.allclose(plotly_fig.data[0].r, [0.5, 0.5])
+
+
 def test_cartesian_grid_with_tuple_color():
     """Cartesian axes with tuple grid colors convert successfully."""
     fig, ax = plt.subplots()
