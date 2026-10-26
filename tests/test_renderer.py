@@ -2207,6 +2207,31 @@ def test_bar3d_face_colors_follow_faces():
     assert all(b > r for r, g, b in second_bar)
 
 
+@pytest.mark.parametrize(
+    "x, dx, dz",
+    [
+        # a histogram with an empty bin has a zero-height bar
+        ([0, 1, 2], 0.5, [1, 0, 2]),
+        # bars a ten-millionth of a unit wide
+        ([0, 1e-6, 2e-6], 1e-7, [1, 2, 3]),
+    ],
+)
+def test_bar3d_flat_and_tiny_bars_convert(x, dx, dz):
+    """bar3d collections with zero-height or tiny bars convert every bar."""
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection="3d")
+    ax.bar3d(x, [0, 0, 0], [0, 0, 0], dx, dx, dz)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 1
+    trace = plotly_fig.data[0]
+    assert trace.type == "mesh3d"
+    # 3 bars x 6 faces x 4 corners
+    assert len(trace.x) == 72
+    np.testing.assert_allclose(sorted(set(trace.z)), sorted(set([0] + dz)))
+
+
 def test_plot3d_axis_title_fonts():
     """3D axis titles export the font size and color of the axis labels."""
     fig = plt.figure()
