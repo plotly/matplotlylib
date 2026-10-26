@@ -999,6 +999,7 @@ class PlotlyRenderer(Renderer):
         sized like the hexagon and colored like the mpl bins."""
         mplobj = props["mplobj"]
         colors = mpltools.convert_rgba_array(props["styles"]["facecolor"])
+        edgecolors = props["styles"]["edgecolor"]
         hexagon = self.current_mpl_ax.transData.transform(
             mplobj.get_paths()[0].vertices
         )
@@ -1021,13 +1022,21 @@ class PlotlyRenderer(Renderer):
                     symbol="hexagon",
                     size=size,
                     color=colors,
-                    line=go.scatter.marker.Line(width=0),
+                    line=go.scatter.marker.Line(
+                        color=mpltools.convert_rgba_array(edgecolors)
+                        if len(edgecolors)
+                        else None,
+                        width=mpltools.convert_linewidth_array(
+                            props["styles"]["linewidth"]
+                        )
+                        if len(edgecolors)
+                        else 0,
+                    ),
                 ),
                 xaxis="x{0}".format(self.axis_ct),
                 yaxis="y{0}".format(self.axis_ct),
             )
         )
-
 
     def _draw_line_collection(self, props):
         """Draw a path collection without face colors (e.g. contour lines)

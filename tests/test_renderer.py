@@ -1988,3 +1988,38 @@ def test_hexbin_log_axis_markers_sit_at_the_bin_centers(scale):
     centers_y = 10 ** offsets[:, 1] if scale == "yscale" else offsets[:, 1]
     assert np.allclose(trace.x, centers_x)
     assert np.allclose(trace.y, centers_y)
+
+
+def test_hexbin_markers_keep_the_hexagon_edges():
+    """Hexbin markers are outlined with the hexagon edge colors and widths."""
+    rng = np.random.default_rng(0)
+    fig, ax = plt.subplots()
+    ax.hexbin(
+        rng.standard_normal(500),
+        rng.standard_normal(500),
+        gridsize=5,
+        edgecolors="red",
+        linewidths=2,
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    line = plotly_fig.data[0].marker.line
+    assert line.color == "rgba(255,0,0,1.0)"
+    assert line.width == 2
+
+
+def test_hexbin_markers_without_edges_have_no_outline():
+    """Hexbins with edgecolors="none" convert to markers without outlines."""
+    rng = np.random.default_rng(0)
+    fig, ax = plt.subplots()
+    ax.hexbin(
+        rng.standard_normal(500),
+        rng.standard_normal(500),
+        gridsize=5,
+        edgecolors="none",
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.data[0].marker.line.width == 0
