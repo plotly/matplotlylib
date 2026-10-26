@@ -2295,6 +2295,26 @@ def test_plot3d_scatter_legend_labels():
     assert unlabeled.showlegend is False
 
 
+def test_plot3d_scatter_hollow_markers():
+    """3D scatter markers with a 'none' face export a transparent face."""
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.scatter(
+        [0, 1],
+        [0, 1],
+        [0, 1],
+        facecolors="none",
+        edgecolors="red",
+        depthshade=False,
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    marker = plotly_fig.data[0].marker
+    assert marker.color == "rgba(0,0,0,0)"
+    assert marker.line.color == "rgba(255,0,0,1.0)"
+
+
 def test_plot3d_axis_title_fonts():
     """3D axis titles export the font size and color of the axis labels."""
     fig = plt.figure()

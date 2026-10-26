@@ -1306,6 +1306,11 @@ class PlotlyRenderer(Renderer):
         edgecolor = point_order(markerstyle["edgecolor"])
         if isinstance(edgecolor, list) and len(set(edgecolor)) == 1:
             edgecolor = edgecolor[0]
+        # matplotlib reports 'none' colors as empty color arrays
+        if color == []:
+            color = "rgba(0,0,0,0)"
+        if edgecolor == []:
+            edgecolor = "rgba(0,0,0,0)"
         edgewidth = markerstyle["edgewidth"]
         symbol = mpltools.convert_symbol(markerstyle["marker"])
         if symbol not in _SCATTER3D_SYMBOLS:
