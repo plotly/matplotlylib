@@ -2004,3 +2004,29 @@ def test_figtext_other_transforms_position(make_transform):
     assert (ann.xref, ann.yref) == ("paper", "paper")
     assert abs(ann.x - expected[0]) < 1e-6
     assert abs(ann.y - expected[1]) < 1e-6
+
+
+def test_figtext_rotation_converts():
+    """Rotated figure texts, such as supylabel, carry their rotation as textangle
+    and are centered on their rotated bounding box."""
+    from matplotlylib.mpltools import display_to_paper
+
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    texts = [fig.supylabel("supylabel"), fig.text(0.2, 0.3, "tilted", rotation=30)]
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    anns = {ann.text: ann for ann in plotly_fig.layout.annotations}
+    # plotly textangle is clockwise, matplotlib rotation is counterclockwise
+    assert anns["supylabel"].textangle == -90
+    assert anns["tilted"].textangle == -30
+    for text in texts:
+        ann = anns[text.get_text()]
+        bbox = text.get_window_extent()
+        x, y = display_to_paper(
+            (bbox.x0 + bbox.x1) / 2, (bbox.y0 + bbox.y1) / 2, plotly_fig.layout
+        )
+        assert (ann.xanchor, ann.yanchor) == ("center", "middle")
+        assert abs(ann.x - x) < 1e-6
+        assert abs(ann.y - y) < 1e-6

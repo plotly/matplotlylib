@@ -1367,6 +1367,7 @@ class PlotlyRenderer(Renderer):
                     "        Skipping legend text annotation (using native legend)\n"
                 )
                 return
+            textangle = None
             if props["coordinates"] != "data" or self.current_is_polar:
                 self.msg += "        Text object isn't on cartesian 'data' axes\n"
                 if props["coordinates"] == "display":
@@ -1376,11 +1377,19 @@ class PlotlyRenderer(Renderer):
                     x_px, y_px = (
                         props["mplobj"].get_transform().transform(props["position"])
                     )
+                xanchor = props["style"]["halign"]  # no difference here!
+                yanchor = mpltools.convert_va(props["style"]["valign"])
+                if props["style"]["rotation"] % 360:
+                    # rotated text is placed by the center of its rotated
+                    # bounding box; plotly textangle is clockwise
+                    bbox = props["mplobj"].get_window_extent()
+                    x_px = (bbox.x0 + bbox.x1) / 2
+                    y_px = (bbox.y0 + bbox.y1) / 2
+                    xanchor, yanchor = "center", "middle"
+                    textangle = -props["style"]["rotation"]
                 x, y = mpltools.display_to_paper(x_px, y_px, self.plotly_fig["layout"])
                 xref = "paper"
                 yref = "paper"
-                xanchor = props["style"]["halign"]  # no difference here!
-                yanchor = mpltools.convert_va(props["style"]["valign"])
             else:
                 self.msg += "        Text object is linked to 'data' coordinates\n"
                 x, y = props["position"]
@@ -1422,6 +1431,7 @@ class PlotlyRenderer(Renderer):
                 align=align,
                 xanchor=xanchor,
                 yanchor=yanchor,
+                textangle=textangle,
                 showarrow=False,  # change this later?
                 font=go.layout.annotation.Font(
                     color=_export_color(props["style"]["color"]),
