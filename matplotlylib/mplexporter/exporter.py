@@ -252,9 +252,15 @@ class Exporter(object):
         )
         path_coords = self.process_transform(transform, ax, force_trans=force_pathtrans)
 
-        if ax.name == "polar" and offset_coords != "data":
-            # On polar axes matplotlib reports the offsets as display
-            # coordinates, but they are actually (theta, r) data values.
+        if (
+            ax.name == "polar"
+            and offset_coords != "data"
+            and force_offsettrans is None
+            and collection.get_offset_transform().contains_branch(ax.transData)
+        ):
+            # _prepare_points applies the non-affine polar projection to
+            # offsets placed by transData; get_offsets() holds them as
+            # (theta, r) data values.
             offset_coords, offsets = "data", collection.get_offsets()
 
         processed_paths = [utils.SVG_path(path) for path in paths]

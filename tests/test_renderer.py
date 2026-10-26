@@ -1747,3 +1747,49 @@ def test_polar_scatter_converts():
     assert trace.mode == "markers"
     assert np.allclose(trace.theta, np.degrees(theta))
     assert np.allclose(trace.r, r)
+
+
+def _polar_marker_traces(plotly_fig):
+    return [
+        t for t in plotly_fig.data if t.type == "scatterpolar" and t.mode == "markers"
+    ]
+
+
+def test_polar_scatter_with_line_collection():
+    """Line collections on polar axes leave the scatter as the only marker trace."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.vlines([0.5, 1.0], 0.2, 1.0)
+    ax.scatter([np.pi / 2], [0.5])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    markers = _polar_marker_traces(plotly_fig)
+    assert len(markers) == 1
+    assert np.allclose(markers[0].theta, [90])
+    assert np.allclose(markers[0].r, [0.5])
+
+
+def test_polar_scatter_legend_handle_stays_in_legend():
+    """A polar scatter with a legend converts to one marker trace."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.scatter([np.pi / 2, np.pi], [0.5, 1.0], label="points")
+    ax.legend()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    markers = _polar_marker_traces(plotly_fig)
+    assert len(markers) == 1
+    assert np.allclose(markers[0].theta, [90, 180])
+
+
+def test_polar_scatter_offsets_in_axes_coordinates():
+    """Polar scatter offsets in axes coordinates stay out of the data traces."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.scatter([0.1, 0.9], [0.1, 0.9], transform=ax.transAxes)
+    ax.scatter([np.pi / 2], [0.5])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    markers = _polar_marker_traces(plotly_fig)
+    assert len(markers) == 1
+    assert np.allclose(markers[0].r, [0.5])
