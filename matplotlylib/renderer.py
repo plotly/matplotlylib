@@ -1414,13 +1414,22 @@ class PlotlyRenderer(Renderer):
             grp["y"].extend(seg[:, 1])
             grp["z"].extend(seg[:, 2])
 
-        for (color, lw), coords in groups.items():
+        # matplotlib uses "_nolegend_" and auto-generated "_childN" labels
+        # for artists that stay out of the legend; a labeled collection has
+        # a single legend entry shared by all of its traces
+        label = mplobj.get_label()
+        if not label or label.startswith("_"):
+            label = None
+        for n, ((color, lw), coords) in enumerate(groups.items()):
             self.plotly_fig.add_trace(
                 go.Scatter3d(
                     x=coords["x"],
                     y=coords["y"],
                     z=coords["z"],
                     mode="lines",
+                    name=label,
+                    legendgroup=label,
+                    showlegend=None if label and n == 0 else False,
                     line=dict(color=color, width=lw),
                     scene=self.current_3d_subplot,
                 )

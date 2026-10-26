@@ -2718,3 +2718,26 @@ def test_errorbar3d_error_lines():
     assert list(error_lines[0].x) == [0, 0, None, 1, 1]
     assert list(error_lines[0].y) == [0, 0, None, 1, 1]
     assert list(error_lines[0].z) == [0.5, 1.5, None, 1.5, 2.5]
+
+
+def test_wireframe_legend_label():
+    """A labeled wireframe has one legend entry; unlabeled ones stay out of the legend."""
+    x = np.linspace(-3, 3, 6)
+    X, Y = np.meshgrid(x, x)
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.plot_wireframe(X, Y, X * Y, colors=["C0", "C1"], label="surface")
+    ax.plot_wireframe(X, Y, -X * Y, color="C2")
+    ax.legend()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.showlegend is True
+    labeled = [trace for trace in plotly_fig.data if trace.name == "surface"]
+    unlabeled = [trace for trace in plotly_fig.data if trace.name != "surface"]
+    assert len(labeled) == 2
+    assert [trace.showlegend for trace in labeled] == [None, False]
+    assert {trace.legendgroup for trace in labeled} == {"surface"}
+    assert len(unlabeled) == 1
+    assert unlabeled[0].name is None
+    assert unlabeled[0].showlegend is False
