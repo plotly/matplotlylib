@@ -1941,11 +1941,11 @@ def test_imshow_converts():
     assert len(plotly_fig.layout.images) == 1
     img = plotly_fig.layout.images[0]
     assert img.source.startswith("data:image/png;base64,")
-    x0, y0, x1, y1 = im.get_extent()
-    assert img.x == min(x0, x1)
-    assert img.y == min(y0, y1)
-    assert img.sizex == abs(x1 - x0)
-    assert img.sizey == abs(y1 - y0)
+    left, right, bottom, top = im.get_extent()
+    assert img.x == min(left, right)
+    assert img.y == min(bottom, top)
+    assert img.sizex == abs(right - left)
+    assert img.sizey == abs(top - bottom)
     assert img.sizing == "stretch"
     assert img.xref == "x"
     assert img.yref == "y"
@@ -1970,3 +1970,16 @@ def test_imshow_png_matches_axes_box_size():
     )
     assert abs(png.shape[1] - ax.bbox.width) <= 1
     assert abs(png.shape[0] - ax.bbox.height) <= 1
+
+
+def test_imshow_extent_left_right_bottom_top():
+    """The layout image spans the (left, right, bottom, top) image extent."""
+    fig, ax = plt.subplots()
+    ax.imshow(np.random.rand(6, 8), extent=(10, 30, 0, 5), aspect="auto")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    img = plotly_fig.layout.images[0]
+    assert img.x == 10
+    assert img.sizex == 20
+    assert img.sizey == 5
