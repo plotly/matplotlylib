@@ -2278,6 +2278,23 @@ def test_plot3d_scatter_legend_handles_stay_out_of_the_scene():
     assert [list(t.x) for t in plotly_fig.data] == [[0, 1], [1, 2]]
 
 
+def test_plot3d_scatter_legend_labels():
+    """Labeled 3D scatters are named legend entries, unlabeled ones stay out."""
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.scatter([0, 1], [0, 1], [0, 1], label="labeled")
+    ax.scatter([1, 2], [0, 1], [0, 1])
+    ax.legend()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    labeled, unlabeled = plotly_fig.data
+    assert labeled.name == "labeled"
+    assert labeled.showlegend is None
+    assert unlabeled.name is None
+    assert unlabeled.showlegend is False
+
+
 def test_plot3d_axis_title_fonts():
     """3D axis titles export the font size and color of the axis labels."""
     fig = plt.figure()

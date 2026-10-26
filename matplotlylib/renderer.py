@@ -1310,10 +1310,20 @@ class PlotlyRenderer(Renderer):
         symbol = mpltools.convert_symbol(markerstyle["marker"])
         if symbol not in _SCATTER3D_SYMBOLS:
             symbol = "circle"
+        label = mplobj.get_label()
+        # matplotlib uses "_nolegend_" and auto-generated "_childN"
+        # labels for artists that must not appear in a legend
+        if not label or label.startswith("_"):
+            label = None
+            showlegend = False
+        else:
+            showlegend = None
         # the marker colors carry the collection alpha
         self.plotly_fig.add_trace(
             go.Scatter3d(
                 mode="markers",
+                name=label,
+                showlegend=showlegend,
                 x=list(xs),
                 y=list(ys),
                 z=list(zs),
