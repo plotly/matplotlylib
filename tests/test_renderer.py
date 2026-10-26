@@ -1311,6 +1311,19 @@ def test_polar_errorbar_caps_carry_alpha():
         assert trace.line.color.replace(" ", "") == "rgba(255,0,0,0.4)"
 
 
+def test_polar_errorbar_segments_are_hidden_from_legend():
+    """Polar error bar segments and caps are hidden from the legend."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.errorbar([0.5], [0.5], xerr=0.2, yerr=0.1, capsize=5, fmt="o", label="data")
+    ax.legend()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    lines = [t for t in plotly_fig.data if t.mode == "lines"]
+    assert len(lines) == 6
+    assert all(t.showlegend is False for t in lines)
+
+
 def test_cartesian_grid_with_tuple_color():
     """Cartesian axes with tuple grid colors convert successfully."""
     fig, ax = plt.subplots()

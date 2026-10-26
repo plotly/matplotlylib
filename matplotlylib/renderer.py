@@ -1160,6 +1160,7 @@ class PlotlyRenderer(Renderer):
                     mode="lines",
                     line=go.scatterpolar.Line(color=_export_color(color), width=width),
                     subplot=self.current_polar_subplot,
+                    showlegend=False,
                 )
             )
 
@@ -1187,6 +1188,7 @@ class PlotlyRenderer(Renderer):
                 mode="lines",
                 line=go.scatterpolar.Line(color=color, width=width),
                 subplot=self.current_polar_subplot,
+                showlegend=False,
             )
         )
 
