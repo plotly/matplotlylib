@@ -2,6 +2,18 @@
 
 Convert matplotlib figures to Plotly figures.
 
+<div align="center">
+  <a href="https://dash.plotly.com/project-maintenance">
+    <img src="https://dash.plotly.com/assets/images/maintained-by-community.png" width="400px" alt="Maintained by the Plotly Community">
+  </a>
+</div>
+
+## Quickstart
+
+```
+pip install matplotlylib
+```
+
 ```python
 import matplotlib.pyplot as plt
 from matplotlylib import mpl_to_plotly
@@ -11,12 +23,6 @@ ax.plot([0, 1], [0, 1])
 
 plotly_fig = mpl_to_plotly(fig)
 plotly_fig.show()
-```
-
-## Install
-
-```
-pip install matplotlylib
 ```
 
 ## Development
