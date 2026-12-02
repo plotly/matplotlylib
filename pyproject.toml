@@ -12,6 +12,7 @@ license = "MIT AND BSD-3-Clause"
 license-files = ["LICENSE.txt", "matplotlylib/mplexporter/LICENSE"]
 authors = [
     { name = "Plotly Technologies Inc." },
+    { name = "Andrew Seier" },
     { name = "Roberto Moura", email = "roberto@ffmoura.com" },
 ]
 classifiers = [
