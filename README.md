@@ -27,4 +27,5 @@ python -m pytest
 ```
 
 The renderer is built on the vendored [mplexporter](https://github.com/mpld3/mplexporter)
-framework (MIT), originally part of the mpld3 project.
+framework (BSD-3-Clause), originally part of the mpld3 project.
+See `matplotlylib/mplexporter/LICENSE` for its license.

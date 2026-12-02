@@ -4,13 +4,16 @@ build-backend = "hatchling.build"
 
 [project]
 name = "matplotlylib"
-version = "0.1.0"
+version = "0.2.0"
 description = "Convert matplotlib figures to Plotly figures"
 readme = "README.md"
 requires-python = ">=3.10"
-license = "MIT"
-license-files = ["LICENSE.txt"]
-authors = [{ name = "Roberto Moura", email = "roberto@ffmoura.com" }]
+license = "MIT AND BSD-3-Clause"
+license-files = ["LICENSE.txt", "matplotlylib/mplexporter/LICENSE"]
+authors = [
+    { name = "Plotly Technologies Inc." },
+    { name = "Roberto Moura", email = "roberto@ffmoura.com" },
+]
 classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
@@ -29,8 +32,9 @@ dependencies = [
 dev = ["pytest", "packaging", "ruff==0.11.12"]
 
 [project.urls]
-Homepage = "https://github.com/robertoffmoura/matplotlylib"
-Repository = "https://github.com/robertoffmoura/matplotlylib"
+Homepage = "https://github.com/plotly/matplotlylib"
+Repository = "https://github.com/plotly/matplotlylib"
+Issues = "https://github.com/plotly/matplotlylib/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["matplotlylib"]
