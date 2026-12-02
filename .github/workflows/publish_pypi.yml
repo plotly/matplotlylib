@@ -1,0 +1,145 @@
+# .github/workflows/publish_pypi.yml
+---
+name: publish-pypi
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to publish (for example v0.2.0)
+        required: true
+        type: string
+# A second run of the same tag waits for the first run to finish
+concurrency:
+  group: publish-${{ inputs.tag }}
+  cancel-in-progress: false
+# Each job asks for only the permissions that it needs
+permissions: {}
+jobs:
+  build:
+    name: Build the distributions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ inputs.tag }}
+          # The tag checks below need the tags and the main branch
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify that the tag exists on main
+        run: |
+          if ! git rev-parse -q --verify "refs/tags/$TAG" > /dev/null; then
+            echo "$TAG is not a tag"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "refs/tags/$TAG" origin/main; then
+            echo "$TAG does not point to a commit on main"
+            exit 1
+          fi
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+      - run: uv build
+      - name: Verify that the build matches the tag
+        run: |
+          expected="${TAG#v}"
+          wheel="dist/matplotlylib-$expected-py3-none-any.whl"
+          sdist="dist/matplotlylib-$expected.tar.gz"
+          if [ ! -f "$wheel" ] || [ ! -f "$sdist" ]; then
+            echo "Expected version $expected, but dist/ holds:"
+            ls -1 dist/
+            exit 1
+          fi
+          echo "Built $expected from $TAG"
+      - name: Check the package metadata
+        run: uvx twine check --strict dist/*
+      # The publish and release jobs use these same files
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  pypi-publish:
+    name: Upload release to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/matplotlylib
+    # Signs this workflow so that PyPI trusts it. The job runs no code from
+    # the repository, so the build cannot reach the OIDC token.
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - name: Publish package distributions to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
+        with:
+          packages-dir: dist/
+          # A re-run of a tag already on PyPI skips instead of failing
+          skip-existing: true
+
+  github-release:
+    name: Create GitHub release
+    needs: pypi-publish
+    runs-on: ubuntu-latest
+    # Kept apart from pypi-publish so that the OIDC token and the write
+    # access to the repository never share a job
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          # Print the lines under "## [<version>] - <date>" up to the next "## " heading
+          awk -v heading="[${TAG#v}]" '
+            $1 == "##" && $2 == heading { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "CHANGELOG.md has no section for ${TAG#v}"
+            exit 1
+          fi
+          cat notes.md
+      - name: Create the release or add missing files
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            # A re-run keeps the existing notes and uploads only the
+            # files that the release does not hold yet
+            echo "Release $TAG exists already"
+            existing=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+            for file in dist/*; do
+              name=$(basename "$file")
+              if printf '%s\n' "$existing" | grep -qxF "$name"; then
+                echo "Skip $name, which the release holds already"
+              else
+                gh release upload "$TAG" "$file"
+              fi
+            done
+          else
+            flags=""
+            case "$TAG" in *rc*) flags="--prerelease" ;; esac
+            gh release create "$TAG" dist/* \
+              --title "$TAG" \
+              --notes-file notes.md \
+              --verify-tag \
+              $flags
+          fi

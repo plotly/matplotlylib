@@ -26,6 +26,8 @@ pip install -e ".[dev]"
 python -m pytest
 ```
 
+To publish a release, follow the steps in [RELEASE.md](RELEASE.md).
+
 The renderer is built on the vendored [mplexporter](https://github.com/mpld3/mplexporter)
 framework (BSD-3-Clause), originally part of the mpld3 project.
 See `matplotlylib/mplexporter/LICENSE` for its license.
