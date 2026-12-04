@@ -2,13 +2,21 @@
 All notable changes to this project will be documented in this file.
 This project adheres to [Semantic Versioning](http://semver.org/).
 
-For the changes before the move out of plotly.py, see the [plotly.py changelog](https://github.com/plotly/plotly.py/blob/main/CHANGELOG.md).
-
 ## Unreleased
+
+## [0.2.0] - 2026-12-04
+
+matplotlylib 0.1.0 was the original standalone converter, released in 2014. The converter then moved into plotly.py as `plotly.tools.mpl_to_plotly`, where all later development happened. This release moves it back into its own package, with the same conversion as plotly 7.2.0 apart from the fix below. For the changes between 0.1.0 and 0.2.0, see the [plotly.py changelog](https://github.com/plotly/plotly.py/blob/main/CHANGELOG.md).
 
 ### Added
 - Add `matplotlylib.mpl_to_plotly`, which replaces `plotly.tools.mpl_to_plotly`
 
 ### Changed
 - Move the converter out of plotly.py into the separate `matplotlylib` package. The git history of the converter moves with it.
-- Remove Python 3.8 and Python 3.9 support. matplotlylib requires Python 3.10 or later.
+- Require Python 3.10 or later
+
+### Fixed
+- Fix pandas time series plots, whose dates landed in January 1970 or raised a `ValueError`. The x values and axis range are now dates. [[#2](https://github.com/plotly/matplotlylib/pull/2)]
+
+## [0.1.0] - 2014-03-26
+- Initial release
