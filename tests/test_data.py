@@ -1,5 +1,5 @@
 from matplotlylib import mpl_to_plotly
-from ...test_optional.test_matplotlylib.data.data import D
+from .data.data import D
 
 import matplotlib.pyplot as plt
 

@@ -1,6 +1,6 @@
-from ...utils import compare_dict, strip_dict_params
+from .utils import compare_dict, strip_dict_params
 from matplotlylib import mpl_to_plotly
-from ...test_optional.test_matplotlylib.data.bars import (
+from .data.bars import (
     D,
     H_AND_V_BARS,
     HORIZONTAL_BAR,

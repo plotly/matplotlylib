@@ -1,6 +1,6 @@
-from ...utils import compare_dict, strip_dict_params
+from .utils import compare_dict, strip_dict_params
 from matplotlylib import mpl_to_plotly
-from ...test_optional.test_matplotlylib.data.scatter import (
+from .data.scatter import (
     D,
     DOUBLE_SCATTER,
     SIMPLE_SCATTER,

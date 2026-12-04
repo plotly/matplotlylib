@@ -1,8 +1,8 @@
 import matplotlib.pyplot as plt
 
-from ...utils import compare_dict, strip_dict_params
+from .utils import compare_dict, strip_dict_params
 from matplotlylib import mpl_to_plotly
-from ..test_matplotlylib.data.annotations import ANNOTATIONS
+from .data.annotations import ANNOTATIONS
 
 
 def test_annotations():

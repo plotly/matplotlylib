@@ -1,6 +1,6 @@
-from ...utils import compare_dict, strip_dict_params
+from .utils import compare_dict, strip_dict_params
 from matplotlylib import mpl_to_plotly
-from ...test_optional.test_matplotlylib.data.subplots import D, BLANK_SUBPLOTS
+from .data.subplots import D, BLANK_SUBPLOTS
 
 from matplotlib.gridspec import GridSpec
 import matplotlib.pyplot as plt

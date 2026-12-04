@@ -1,6 +1,6 @@
-from ...utils import compare_dict, strip_dict_params
+from .utils import compare_dict, strip_dict_params
 from matplotlylib import mpl_to_plotly
-from ...test_optional.test_matplotlylib.data.axis_scales import EVEN_LINEAR_SCALE
+from .data.axis_scales import EVEN_LINEAR_SCALE
 
 import matplotlib.pyplot as plt
 
