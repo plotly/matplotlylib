@@ -492,18 +492,19 @@ def prep_ticks(ax, index, ax_type, props):
     else:
         return dict()
     # get tick label formatting information
-    formatter = axis.get_major_formatter().__class__.__name__
+    mpl_formatter = axis.get_major_formatter()
+    formatter = mpl_formatter.__class__.__name__
     if ax_type == "x" and "DateFormatter" in formatter:
         axis_dict["type"] = "date"
         tickvalues = props["axes"][index]["tickvalues"]
         if tickvalues is not None:
             # custom ticks: export the exact locations and drop the
             # arithmetic tick0/dtick spec, which plotly would use instead
-            axis_dict["tickvals"] = mpl_dates_to_datestrings(tickvalues, formatter)
+            axis_dict["tickvals"] = mpl_dates_to_datestrings(tickvalues, mpl_formatter)
             axis_dict.pop("tick0", None)
             axis_dict.pop("dtick", None)
             axis_dict.pop("tickmode", None)
-        axis_dict["range"] = mpl_dates_to_datestrings(props["xlim"], formatter)
+        axis_dict["range"] = mpl_dates_to_datestrings(props["xlim"], mpl_formatter)
 
     if formatter == "LogFormatterMathtext":
         axis_dict["exponentformat"] = "e"
@@ -571,6 +572,26 @@ def prep_xy_axis(ax, props, x_bounds, y_bounds):
     return xaxis, yaxis
 
 
+def pandas_period_ordinals_to_datetimes(ordinals, freq):
+    """Convert pandas period ordinals to datetimes.
+
+    pandas plots a regular time series at the ordinals of its periods, which
+    count periods of the series' frequency (days, hours, months, ...) since
+    1970. A fractional ordinal is a position within its period, such as a bar
+    edge, so it is interpolated between the period's start and the next one's.
+    """
+    import pandas as pd
+
+    datetimes = []
+    for ordinal in ordinals:
+        whole = math.floor(ordinal)
+        start = pd.Period(ordinal=whole, freq=freq).start_time
+        end = pd.Period(ordinal=whole + 1, freq=freq).start_time
+        timestamp = start + (ordinal - whole) * (end - start)
+        datetimes.append(timestamp.round("us").to_pydatetime())
+    return datetimes
+
+
 def mpl_dates_to_datestrings(dates, mpl_formatter):
     """Convert matplotlib dates to iso-formatted-like time strings.
 
@@ -581,13 +602,16 @@ def mpl_dates_to_datestrings(dates, mpl_formatter):
     """
     _dates = dates
 
-    # this is a pandas datetime formatter, times show up in floating point days
-    # since the epoch (1970-01-01T00:00:00+00:00)
-    if mpl_formatter == "TimeSeries_DateFormatter":
+    # pandas formats regular time series with this formatter, and the values
+    # are its period ordinals rather than matplotlib dates
+    if type(mpl_formatter).__name__ == "TimeSeries_DateFormatter":
         try:
-            dates = matplotlib.dates.epoch2num([date * 24 * 60 * 60 for date in dates])
-            dates = matplotlib.dates.num2date(dates)
-        except Exception:
+            dates = pandas_period_ordinals_to_datetimes(dates, mpl_formatter.freq)
+        except Exception as e:
+            warnings.warn(
+                "Could not convert pandas time series values to dates, "
+                "exporting them unchanged: {0}".format(e)
+            )
             return _dates
 
     # the rest of mpl dates are in floating point days since

@@ -6,6 +6,7 @@ import pytest
 from matplotlib.dates import date2num
 
 from matplotlylib import mpl_to_plotly
+from matplotlylib.mpltools import pandas_period_ordinals_to_datetimes
 
 
 def test_normal_mpl_dates():
@@ -32,11 +33,6 @@ def test_normal_mpl_dates():
     assert list(trace.y) == [1, 2, 3, 4]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="pandas time series plots keep matplotlib's day numbers as x values "
-    "on a date axis, so plotly reads them as milliseconds since 1970",
-)
 def test_pandas_time_series_date_formatter():
     df = pd.DataFrame(
         {"a": [0, 1, 2], "Date": pd.date_range("2001-01-01", periods=3, freq="D")}
@@ -51,3 +47,40 @@ def test_pandas_time_series_date_formatter():
         "2001-01-02 00:00:00",
         "2001-01-03 00:00:00",
     ]
+    assert list(plotly_fig.layout.xaxis.range) == [
+        "2001-01-01 00:00:00",
+        "2001-01-03 00:00:00",
+    ]
+
+
+@pytest.mark.parametrize(
+    "freq, expected_x",
+    [
+        ("h", ["2001-01-01 00:00:00", "2001-01-01 01:00:00", "2001-01-01 02:00:00"]),
+        ("MS", ["2001-01-01 00:00:00", "2001-02-01 00:00:00", "2001-03-01 00:00:00"]),
+        ("YS", ["2001-01-01 00:00:00", "2002-01-01 00:00:00", "2003-01-01 00:00:00"]),
+    ],
+)
+def test_pandas_time_series_frequencies(freq, expected_x):
+    # pandas plots these at period ordinals counted in hours, months or years
+    # rather than days
+    index = pd.date_range("2001-01-01", periods=3, freq=freq)
+    fig = pd.DataFrame({"a": [0, 1, 2]}, index=index).plot().figure
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.xaxis.type == "date"
+    assert list(plotly_fig.data[0].x) == expected_x
+
+
+@pytest.mark.parametrize(
+    "ordinal, freq, expected",
+    [
+        (11323, "D", datetime.datetime(2001, 1, 1)),
+        (11323.75, "D", datetime.datetime(2001, 1, 1, 18)),
+        # January has 31 days, so half of it is 15.5 days
+        (372.5, "M", datetime.datetime(2001, 1, 16, 12)),
+    ],
+)
+def test_pandas_period_ordinals_to_datetimes(ordinal, freq, expected):
+    assert pandas_period_ordinals_to_datetimes([ordinal], freq) == [expected]
