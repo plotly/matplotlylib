@@ -29,7 +29,8 @@ def test_normal_mpl_dates():
 
     # make a figure in mpl
     fig, ax = plt.subplots()
-    ax.plot_date(mpl_dates, y)
+    ax.xaxis_date()
+    ax.plot(mpl_dates, y, "o")
 
     # convert this figure to plotly's graph_objs
     pfig = mpl_to_plotly(fig)
