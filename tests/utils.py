@@ -46,9 +46,6 @@ def compare_dict(dict1, dict2, equivalent=True, msg="", tol=10e-8):
 
 def strip_dict_params(d1, d2, ignore=["uid"]):
     """
-    Helper function for assert_dict_equal
-
-    Nearly duplicate of assert_fig_equal in tests/test_optional/optional_utils.py
     Removes `ignore` params from d1 and/or d2 if they exist
     then returns stripped dictionaries
 
