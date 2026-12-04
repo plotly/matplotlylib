@@ -8,6 +8,7 @@ For the changes before the move out of plotly.py, see the [plotly.py changelog](
 
 ### Added
 - Add `matplotlylib.mpl_to_plotly`, which replaces `plotly.tools.mpl_to_plotly`
+- Add support for converting matplotlib fill polygons (`plt.fill`) and other patches in data coordinates (such as `Circle`, `Ellipse`, `Wedge`, `Rectangle`, and `PathPatch`) to filled scatter traces in `mpl_to_plotly`, with closed outlines that keep the edge color, width, and line style; those without a face color export as outlines, and hidden ones are skipped
 
 ### Changed
 - Move the converter out of plotly.py into the separate `matplotlylib` package. The git history of the converter moves with it.
