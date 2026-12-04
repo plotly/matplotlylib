@@ -101,9 +101,7 @@ class PlotlyRenderer(Renderer):
     def _convert_x_dates(self, x):
         """Convert x values to date strings when the x-axis is a date axis."""
         if self.x_is_mpl_date:
-            formatter = (
-                self.current_mpl_ax.get_xaxis().get_major_formatter().__class__.__name__
-            )
+            formatter = self.current_mpl_ax.get_xaxis().get_major_formatter()
             x = mpltools.mpl_dates_to_datestrings(x, formatter)
         return x
 
