@@ -1,6 +1,8 @@
 import copy
 from numbers import Number as Num
 
+import pytest
+
 
 def compare_dict(dict1, dict2, equivalent=True, msg="", tol=10e-8):
     for key in dict1:
@@ -13,13 +15,13 @@ def compare_dict(dict1, dict2, equivalent=True, msg="", tol=10e-8):
         if isinstance(dict1[key], dict):
             equivalent, msg = compare_dict(dict1[key], dict2[key], tol=tol)
         elif isinstance(dict1[key], Num) and isinstance(dict2[key], Num):
-            if not comp_nums(dict1[key], dict2[key], tol):
+            if dict1[key] != pytest.approx(dict2[key], abs=tol):
                 return (
                     False,
                     "['{0}'] = {1} should be {2}".format(key, dict1[key], dict2[key]),
                 )
         elif is_num_list(dict1[key]) and is_num_list(dict2[key]):
-            if not comp_num_list(dict1[key], dict2[key], tol):
+            if dict1[key] != pytest.approx(dict2[key], abs=tol):
                 return (
                     False,
                     "['{0}'] = {1} should be {2}".format(key, dict1[key], dict2[key]),
@@ -61,17 +63,6 @@ def strip_dict_params(d1, d2, ignore=["uid"]):
             del d2_copy[key]
 
     return d1_copy, d2_copy
-
-
-def comp_nums(num1, num2, tol=10e-8):
-    return abs(num1 - num2) < tol
-
-
-def comp_num_list(list1, list2, tol=10e-8):
-    for item1, item2 in zip(list1, list2):
-        if not comp_nums(item1, item2, tol):
-            return False
-    return True
 
 
 def is_num_list(item):
