@@ -46,9 +46,7 @@ def test_pandas_time_series_date_formatter():
     s = pd.DataFrame(y, columns=["a"])
 
     s["Date"] = x
-    s.plot(x="Date")
-
-    fig = plt.gcf()
+    fig = s.plot(x="Date").figure
     pfig = mpl_to_plotly(fig)
 
     expected_x = (
