@@ -1,7 +1,7 @@
 import matplotlib.pyplot as plt
 
 from ...utils import compare_dict, strip_dict_params
-from ..optional_utils import run_fig
+from matplotlylib import mpl_to_plotly
 from ..test_matplotlylib.data.annotations import ANNOTATIONS
 
 
@@ -17,13 +17,13 @@ def test_annotations():
     ax.text(
         0.999, 0.001, "bottom-right", transform=ax.transAxes, va="baseline", ha="right"
     )
-    renderer = run_fig(fig)
-    for data_no, data_dict in enumerate(renderer.plotly_fig["data"]):
+    plotly_fig = mpl_to_plotly(fig)
+    for data_no, data_dict in enumerate(plotly_fig["data"]):
         d1, d2 = strip_dict_params(
             data_dict, ANNOTATIONS["data"][data_no], ignore=["uid"]
         )
         equivalent, msg = compare_dict(d1, d2)
         assert equivalent, msg
-    for no, note in enumerate(renderer.plotly_fig["layout"]["annotations"]):
+    for no, note in enumerate(plotly_fig["layout"]["annotations"]):
         equivalent, msg = compare_dict(note, ANNOTATIONS["layout"]["annotations"][no])
         assert equivalent, msg
