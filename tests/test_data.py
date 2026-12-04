@@ -1,60 +1,60 @@
-from matplotlylib import mpl_to_plotly
-from .data.data import D
-
 import matplotlib.pyplot as plt
+
+from matplotlylib import mpl_to_plotly
+
+X1 = [0, 1, 2, 3, 4, 5]
+Y1 = [10, 20, 50, 80, 100, 200]
+X2 = [0, 1, 2, 3, 4, 5, 6]
+Y2 = [1, 4, 8, 16, 32, 64, 128]
 
 
 def test_line_data():
     fig, ax = plt.subplots()
-    ax.plot(D["x1"], D["y1"])
+    ax.plot(X1, Y1)
+
     plotly_fig = mpl_to_plotly(fig)
-    for xi, xf, yi, yf in zip(
-        plotly_fig["data"][0]["x"],
-        D["x1"],
-        plotly_fig["data"][0]["y"],
-        D["y1"],
-    ):
-        assert xi == xf, str(plotly_fig["data"][0]["x"]) + " is not " + str(D["x1"])
-        assert yi == yf, str(plotly_fig["data"][0]["y"]) + " is not " + str(D["y1"])
+
+    assert len(plotly_fig.data) == 1
+    assert list(plotly_fig.data[0].x) == X1
+    assert list(plotly_fig.data[0].y) == Y1
 
 
 def test_lines_data():
     fig, ax = plt.subplots()
-    ax.plot(D["x1"], D["y1"])
-    ax.plot(D["x2"], D["y2"])
+    ax.plot(X1, Y1)
+    ax.plot(X2, Y2)
+
     plotly_fig = mpl_to_plotly(fig)
-    for xi, xf, yi, yf in zip(
-        plotly_fig["data"][0]["x"],
-        D["x1"],
-        plotly_fig["data"][0]["y"],
-        D["y1"],
-    ):
-        assert xi == xf, str(plotly_fig["data"][0]["x"]) + " is not " + str(D["x1"])
-        assert yi == yf, str(plotly_fig["data"][0]["y"]) + " is not " + str(D["y1"])
-    for xi, xf, yi, yf in zip(
-        plotly_fig["data"][1]["x"],
-        D["x2"],
-        plotly_fig["data"][1]["y"],
-        D["y2"],
-    ):
-        assert xi == xf, str(plotly_fig["data"][1]["x"]) + " is not " + str(D["x2"])
-        assert yi == yf, str(plotly_fig["data"][0]["y"]) + " is not " + str(D["y2"])
+
+    assert len(plotly_fig.data) == 2
+    assert list(plotly_fig.data[0].x) == X1
+    assert list(plotly_fig.data[0].y) == Y1
+    assert list(plotly_fig.data[1].x) == X2
+    assert list(plotly_fig.data[1].y) == Y2
 
 
 def test_bar_data():
     fig, ax = plt.subplots()
-    ax.bar(D["x1"], D["y1"])
+    ax.bar(X1, Y1)
+
     plotly_fig = mpl_to_plotly(fig)
-    for yi, yf in zip(plotly_fig["data"][0]["y"], D["y1"]):
-        assert yi == yf, str(plotly_fig["data"][0]["y"]) + " is not " + str(D["y1"])
+
+    assert len(plotly_fig.data) == 1
+    assert list(plotly_fig.data[0].x) == X1
+    assert list(plotly_fig.data[0].y) == Y1
 
 
 def test_bars_data():
     fig, ax = plt.subplots()
-    ax.bar(D["x1"], D["y1"], color="r")
-    ax.barh(D["x2"], D["y2"], color="b")
+    ax.bar(X1, Y1, color="r")
+    ax.barh(X2, Y2, color="b")
+
     plotly_fig = mpl_to_plotly(fig)
-    for yi, yf in zip(plotly_fig["data"][0]["y"], D["y1"]):
-        assert yi == yf, str(plotly_fig["data"][0]["y"]) + " is not " + str(D["y1"])
-    for xi, yf in zip(plotly_fig["data"][1]["x"], D["y2"]):
-        assert xi == yf, str(plotly_fig["data"][1]["x"]) + " is not " + str(D["y2"])
+
+    assert len(plotly_fig.data) == 2
+    # Vertical bars: positions on x, heights on y
+    assert list(plotly_fig.data[0].x) == X1
+    assert list(plotly_fig.data[0].y) == Y1
+    # Horizontal bars: widths on x, positions on y
+    assert list(plotly_fig.data[1].x) == Y2
+    assert list(plotly_fig.data[1].y) == X2
