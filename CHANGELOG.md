@@ -8,6 +8,7 @@ For the changes before the move out of plotly.py, see the [plotly.py changelog](
 
 ### Added
 - Add `matplotlylib.mpl_to_plotly`, which replaces `plotly.tools.mpl_to_plotly`
+- Add support for converting matplotlib 3D line plots (`ax.plot` on `projection="3d"` axes) to scatter3d traces in `mpl_to_plotly`, with a plotly scene per 3D axes carrying the axis limits, labels, log scales, pane colors, box aspect and the camera view from `view_init`
 
 ### Changed
 - Move the converter out of plotly.py into the separate `matplotlylib` package. The git history of the converter moves with it.
