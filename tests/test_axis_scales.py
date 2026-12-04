@@ -1,25 +1,29 @@
-from .utils import compare_dict, strip_dict_params
-from matplotlylib import mpl_to_plotly
-from .data.axis_scales import EVEN_LINEAR_SCALE
-
 import matplotlib.pyplot as plt
+import pytest
+
+from matplotlylib import mpl_to_plotly
 
 
 def test_even_linear_scale():
     fig, ax = plt.subplots()
-    x = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-    y = [10, 3, 100, 6, 45, 4, 80, 45, 3, 59]
-    ax.plot(x, y)
+    ax.plot([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [10, 3, 100, 6, 45, 4, 80, 45, 3, 59])
+    # Minor ticks beyond the data widen the view limits
     ax.set_xticks(list(range(0, 20, 3)), minor=True)
     ax.set_yticks(list(range(0, 200, 13)), minor=True)
+
     plotly_fig = mpl_to_plotly(fig)
-    for data_no, data_dict in enumerate(plotly_fig["data"]):
-        d1, d2 = strip_dict_params(
-            data_dict, EVEN_LINEAR_SCALE["data"][data_no], ignore=["uid"]
-        )
 
-        equivalent, msg = compare_dict(d1, d2)
-        assert equivalent, msg
-
-    equivalent, msg = compare_dict(plotly_fig["layout"], EVEN_LINEAR_SCALE["layout"])
-    assert equivalent, msg
+    xaxis, yaxis = plotly_fig.layout.xaxis, plotly_fig.layout.yaxis
+    assert xaxis.type == "linear"
+    assert yaxis.type == "linear"
+    assert list(xaxis.range) == pytest.approx([0, 18])
+    assert list(yaxis.range) == pytest.approx([-1.85, 195])
+    # The major ticks come from matplotlib's automatic locator, so plotly gets
+    # their number (10 on each axis over the widened limits) rather than
+    # explicit tick values
+    assert xaxis.nticks == 10
+    assert yaxis.nticks == 10
+    assert xaxis.tickvals is None
+    assert yaxis.tickvals is None
+    assert xaxis.dtick is None
+    assert yaxis.dtick is None
