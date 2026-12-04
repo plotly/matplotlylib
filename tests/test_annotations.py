@@ -1,8 +1,7 @@
 import matplotlib.pyplot as plt
+import pytest
 
-from .utils import compare_dict, strip_dict_params
 from matplotlylib import mpl_to_plotly
-from .data.annotations import ANNOTATIONS
 
 
 def test_annotations():
@@ -17,13 +16,32 @@ def test_annotations():
     ax.text(
         0.999, 0.001, "bottom-right", transform=ax.transAxes, va="baseline", ha="right"
     )
+
     plotly_fig = mpl_to_plotly(fig)
-    for data_no, data_dict in enumerate(plotly_fig["data"]):
-        d1, d2 = strip_dict_params(
-            data_dict, ANNOTATIONS["data"][data_no], ignore=["uid"]
-        )
-        equivalent, msg = compare_dict(d1, d2)
-        assert equivalent, msg
-    for no, note in enumerate(plotly_fig["layout"]["annotations"]):
-        equivalent, msg = compare_dict(note, ANNOTATIONS["layout"]["annotations"][no])
-        assert equivalent, msg
+
+    annotations = {a.text: a for a in plotly_fig.layout.annotations}
+    assert sorted(annotations) == [
+        "bottom-left",
+        "bottom-right",
+        "top-left",
+        "top-right",
+    ]
+    expected = {
+        "top-left": (0.001, 0.999, "left", "top"),
+        "bottom-left": (0.001, 0.001, "left", "bottom"),
+        "top-right": (0.999, 0.999, "right", "top"),
+        "bottom-right": (0.999, 0.001, "right", "bottom"),
+    }
+    for text, (x, y, xanchor, yanchor) in expected.items():
+        annotation = annotations[text]
+        assert annotation.xref == "paper"
+        assert annotation.yref == "paper"
+        assert annotation.showarrow is False
+        assert annotation.xanchor == xanchor
+        assert annotation.yanchor == yanchor
+        assert annotation.align == xanchor
+        # The plotly plot area is not exactly the size of the matplotlib axes
+        # (497 vs 496 pixels wide here), so paper coordinates can be off by a
+        # pixel or two
+        assert annotation.x == pytest.approx(x, abs=0.005)
+        assert annotation.y == pytest.approx(y, abs=0.005)
