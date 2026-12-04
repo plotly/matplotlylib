@@ -30,7 +30,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "packaging", "ruff==0.11.12"]
+dev = ["pytest", "packaging", "pandas", "ruff==0.11.12"]
 
 [project.urls]
 Homepage = "https://github.com/plotly/matplotlylib"
