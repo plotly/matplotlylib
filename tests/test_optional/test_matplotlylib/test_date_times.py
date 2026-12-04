@@ -1,5 +1,4 @@
 import datetime
-import random
 
 import pandas as pd
 
@@ -43,7 +42,7 @@ def test_normal_mpl_dates():
 def test_pandas_time_series_date_formatter():
     ndays = 3
     x = pd.date_range("1/1/2001", periods=ndays, freq="D")
-    y = [random.randint(0, 10) for i in range(ndays)]
+    y = list(range(ndays))
     s = pd.DataFrame(y, columns=["a"])
 
     s["Date"] = x
