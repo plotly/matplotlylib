@@ -528,7 +528,8 @@ def test_contour_lines_convert():
 
 
 def test_contourf_bands_render():
-    """Contourf bands (multi-subpath collections) must render as fills."""
+    """Contourf bands (multi-subpath collections) must render as fills with
+    None separating disjoint subpaths."""
     x = np.linspace(-3, 3, 30)
     X, Y = np.meshgrid(x, x)
     fig, ax = plt.subplots()
@@ -536,6 +537,64 @@ def test_contourf_bands_render():
     plotly_fig = mpl_to_plotly(fig)
     filled = [t for t in plotly_fig.data if t.fill == "toself"]
     assert len(filled) > 0
+    assert any(None in t.x for t in filled)
+    assert any(None in t.y for t in filled)
+
+
+def test_contourf_bands_date_xaxis():
+    """Contourf bands on a date x-axis export date strings, with None
+    separating disjoint subpaths."""
+    dates = [
+        datetime.datetime(2023, 1, 1) + datetime.timedelta(days=i) for i in range(30)
+    ]
+    y = np.linspace(-3, 3, 30)
+    X, Y = np.meshgrid(np.linspace(-3, 3, 30), y)
+    fig, ax = plt.subplots()
+    ax.contourf(dates, y, np.sin(X) * np.cos(Y), 10)
+    plotly_fig = mpl_to_plotly(fig)
+    filled = [t for t in plotly_fig.data if t.fill == "toself"]
+    split = [t for t in filled if None in t.x]
+    assert len(split) > 0
+    for t in split:
+        assert [v is None for v in t.x] == [v is None for v in t.y]
+        assert all(isinstance(v, str) for v in t.x if v is not None)
+
+
+def test_filled_path_collection_curve_codes():
+    """Filled paths with Bezier curve codes export every vertex of each
+    subpath, so the curved outline spans its full extent and the following
+    subpath keeps its own vertices."""
+    from matplotlib.collections import PatchCollection
+    from matplotlib.patches import PathPatch
+    from matplotlib.path import Path
+
+    circle = Path.circle(center=(1, 1), radius=0.5)
+    square = Path(
+        [(2, 0.5), (3, 0.5), (3, 1.5), (2, 1.5), (2, 0.5)],
+        [Path.MOVETO, Path.LINETO, Path.LINETO, Path.LINETO, Path.CLOSEPOLY],
+    )
+    fig, ax = plt.subplots()
+    ax.add_collection(
+        PatchCollection([PathPatch(Path.make_compound_path(circle, square))])
+    )
+    ax.set_xlim(0, 4)
+    ax.set_ylim(0, 2)
+    plotly_fig = mpl_to_plotly(fig)
+    (trace,) = [t for t in plotly_fig.data if t.fill == "toself"]
+    split = list(trace.x).index(None)
+    circle_x = trace.x[:split]
+    circle_y = trace.y[:split]
+    assert min(circle_x) == pytest.approx(0.5, abs=0.02)
+    assert max(circle_x) == pytest.approx(1.5, abs=0.02)
+    assert min(circle_y) == pytest.approx(0.5, abs=0.02)
+    assert max(circle_y) == pytest.approx(1.5, abs=0.02)
+    assert list(zip(trace.x[split + 1 :], trace.y[split + 1 :])) == [
+        (2, 0.5),
+        (3, 0.5),
+        (3, 1.5),
+        (2, 1.5),
+        (2, 0.5),
+    ]
 
 
 def test_axis_linecolor_defaults_to_black():

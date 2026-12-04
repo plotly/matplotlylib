@@ -41,6 +41,62 @@ def _per_path(values, i, default):
     return values[i % n] if n else default
 
 
+# In SVG paths, codes carry different numbers of vertices:
+# M/L: 1, C: 3 (cubic curve), S: 2 (smooth/quad curve), Z: 0.
+_VERTICES_PER_CODE = {"M": 1, "L": 1, "C": 3, "S": 2, "Z": 0}
+
+
+def _split_subpaths(verts, codes):
+    """Split SVG path vertices into subpaths, one per "M" code.
+
+    Returns a list of (vertices, closed) pairs; `closed` is True for
+    subpaths that have a "Z" code.
+    """
+    subpaths = []
+    current = []
+    closed = False
+    vi = 0
+    for c in codes:
+        step = _VERTICES_PER_CODE.get(c, 1)
+        if c == "M":
+            if current:
+                subpaths.append((current, closed))
+            current = [verts[vi]]
+            closed = False
+            vi += 1
+        elif c == "Z":
+            closed = True
+        else:
+            current.extend(verts[vi : vi + step])
+            vi += step
+    if current:
+        subpaths.append((current, closed))
+    return subpaths
+
+
+def _join_subpaths(x, y, codes):
+    """Return the x and y values of a path's subpaths as two lists, with
+    None between consecutive subpaths.
+
+    A closed subpath (Z code) ends with its first vertex repeated, since
+    plotly's lines mode draws only the segments between the given points.
+    Subpaths with fewer than 2 vertices are skipped.
+    """
+    xs = []
+    ys = []
+    for sub, closed in _split_subpaths(list(zip(x, y)), codes):
+        if len(sub) < 2:
+            continue
+        if closed:
+            sub = sub + [sub[0]]
+        if xs:
+            xs.append(None)
+            ys.append(None)
+        xs.extend(v[0] for v in sub)
+        ys.extend(v[1] for v in sub)
+    return xs, ys
+
+
 def _convert_collection_dash(linestyle):
     """Convert a matplotlib collection line style to a plotly dash string.
 
@@ -789,46 +845,12 @@ class PlotlyRenderer(Renderer):
 
         for i, (verts, codes) in enumerate(props["paths"]):
             # a path may contain several disjoint lines (e.g. contour lines
-            # of the same level); separate disjoint subpaths with None so
-            # plotly does not connect them.
-            # In SVG paths, codes carry different numbers of vertices:
-            # M/L: 1, C: 3 (cubic curve), S: 2 (smooth/quad curve), Z: 0.
-            code_steps = {"M": 1, "L": 1, "C": 3, "S": 2, "Z": 0}
-            subpaths = []
-            current = []
-            closed = False
-            vi = 0
-            for c in codes:
-                step = code_steps.get(c, 1)
-                if c == "M":
-                    if current:
-                        subpaths.append((current, closed))
-                    current = [verts[vi]]
-                    closed = False
-                    vi += 1
-                elif c == "Z":
-                    closed = True
-                else:
-                    current.extend(verts[vi : vi + step])
-                    vi += step
-            if current:
-                subpaths.append((current, closed))
-            path_x = []
-            path_y = []
-            for sub, closed in subpaths:
-                if len(sub) < 2:
-                    continue
-                # a closed subpath (Z code) must be closed explicitly since
-                # plotly's lines mode does not close the loop
-                if closed:
-                    sub = sub + [sub[0]]
-                sub_x = self._convert_x_dates([v[0] for v in sub])
-                sub_y = [v[1] for v in sub]
-                if path_x:
-                    path_x.append(None)
-                    path_y.append(None)
-                path_x.extend(sub_x)
-                path_y.extend(sub_y)
+            # of the same level), separated by None
+            path_x, path_y = _join_subpaths(
+                self._convert_x_dates([v[0] for v in verts]),
+                [v[1] for v in verts],
+                codes,
+            )
             if not path_x:
                 continue
 
@@ -851,7 +873,11 @@ class PlotlyRenderer(Renderer):
         flush()
 
     def _draw_filled_path_collection(self, props):
-        """Draw a path collection (e.g. violin plot bodies) as filled polygons."""
+        """Draw a path collection (e.g. violin plot bodies) as filled polygons.
+
+        Each path becomes one trace, with None separating its disjoint
+        subpaths (e.g. the islands and holes of a contourf band).
+        """
         facecolors = mpltools.convert_rgba_array(props["styles"]["facecolor"])
         edgecolors = mpltools.convert_rgba_array(props["styles"]["edgecolor"])
         linewidths = mpltools.convert_linewidth_array(props["styles"]["linewidth"])
@@ -860,10 +886,16 @@ class PlotlyRenderer(Renderer):
             facecolor = _per_path(facecolors, i, "rgba(0,0,0,0)")
             edgecolor = _per_path(edgecolors, i, "rgba(0,0,0,0)")
             linewidth = _per_path(linewidths, i, 0)
+            x = self._convert_x_dates([v[0] for v in verts])
+            y = [v[1] for v in verts]
+            xs, ys = _join_subpaths(x, y, codes)
+            if not xs and len(verts) > 0:
+                xs, ys = x, y
+
             self.plotly_fig.add_trace(
                 go.Scatter(
-                    x=self._convert_x_dates([v[0] for v in verts]),
-                    y=[v[1] for v in verts],
+                    x=xs,
+                    y=ys,
                     mode="lines",
                     line=go.scatter.Line(
                         color=_export_color(edgecolor), width=linewidth
