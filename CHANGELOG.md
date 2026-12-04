@@ -8,6 +8,7 @@ For the changes before the move out of plotly.py, see the [plotly.py changelog](
 
 ### Added
 - Add `matplotlylib.mpl_to_plotly`, which replaces `plotly.tools.mpl_to_plotly`
+- Add support for converting matplotlib reference spans (`axhspan` and `axvspan`) into Plotly layout shapes in `mpl_to_plotly`, with axes-fraction extents (`xmin`/`xmax`, `ymin`/`ymax`) on the axis domain, support for date and log axes, and legend entries for labeled spans
 
 ### Changed
 - Move the converter out of plotly.py into the separate `matplotlylib` package. The git history of the converter moves with it.
