@@ -961,7 +961,7 @@ class PlotlyRenderer(Renderer):
             and len(props["offsets"]) > 1
             and len(props["styles"]["facecolor"]) == len(props["offsets"])
         ):
-            self.msg += "    Drawing a hexbin as hexagon markers\n"
+            self.msg += "    Drawing a hexbin as hexagon polygons\n"
             self._draw_hexbin(props)
         elif props["offset_coordinates"] == "data":
             markerstyle = mpltools.get_markerstyle_from_collection(props)
@@ -992,51 +992,56 @@ class PlotlyRenderer(Renderer):
             )
 
     def _draw_hexbin(self, props):
-        """Draw a hexbin PolyCollection as hexagon-marker scatter points.
+        """Draw a hexbin PolyCollection as filled hexagon polygons.
 
         A hexbin is a single hexagon path stamped at every bin offset with a
-        per-bin face color, so it converts to markers at the bin centers,
-        sized like the hexagon and colored like the mpl bins."""
+        per-bin face color. Each bin converts to that hexagon at its offset,
+        in data coordinates, and bins with the same style share one filled
+        trace with their hexagons separated by None."""
         mplobj = props["mplobj"]
-        colors = mpltools.convert_rgba_array(props["styles"]["facecolor"])
+        transData = self.current_mpl_ax.transData
+        facecolors = mpltools.convert_rgba_array(props["styles"]["facecolor"])
         edgecolors = props["styles"]["edgecolor"]
-        hexagon = self.current_mpl_ax.transData.transform(
-            mplobj.get_paths()[0].vertices
-        )
-        width, height = hexagon.max(axis=0) - hexagon.min(axis=0)
-        # plotly's hexagon marker of size s is s pixels tall and
-        # s * sqrt(3) / 2 pixels wide
-        size = max(height, width * 2 / math.sqrt(3))
+        if len(edgecolors):
+            edgecolors = mpltools.convert_rgba_array(edgecolors)
+            linewidths = mpltools.convert_linewidth_array(props["styles"]["linewidth"])
+        else:
+            edgecolors = None
+            linewidths = 0
+        hexagon = transData.transform(mplobj.get_paths()[0].vertices)
         # the offset transform maps the offsets (log10 values on log axes)
         # to pixel displacements of the hexagon
-        centers = self.current_mpl_ax.transData.inverted().transform(
-            (hexagon.min(axis=0) + hexagon.max(axis=0)) / 2
-            + mplobj.get_offset_transform().transform(mplobj.get_offsets())
-        )
-        self.plotly_fig.add_trace(
-            go.Scatter(
-                x=centers[:, 0],
-                y=centers[:, 1],
-                mode="markers",
-                marker=go.scatter.Marker(
-                    symbol="hexagon",
-                    size=size,
-                    color=colors,
-                    line=go.scatter.marker.Line(
-                        color=mpltools.convert_rgba_array(edgecolors)
-                        if len(edgecolors)
-                        else None,
-                        width=mpltools.convert_linewidth_array(
-                            props["styles"]["linewidth"]
-                        )
-                        if len(edgecolors)
-                        else 0,
-                    ),
-                ),
-                xaxis="x{0}".format(self.axis_ct),
-                yaxis="y{0}".format(self.axis_ct),
+        displacements = mplobj.get_offset_transform().transform(mplobj.get_offsets())
+
+        groups = {}
+        for i, displacement in enumerate(displacements):
+            vertices = transData.inverted().transform(hexagon + displacement)
+            style = (
+                _per_path(facecolors, i, "rgba(0,0,0,0)"),
+                _per_path(edgecolors, i, "rgba(0,0,0,0)"),
+                _per_path(linewidths, i, 0),
             )
-        )
+            xs, ys = groups.setdefault(style, ([], []))
+            if xs:
+                xs.append(None)
+                ys.append(None)
+            xs.extend(vertices[:, 0])
+            ys.extend(vertices[:, 1])
+
+        for (facecolor, edgecolor, linewidth), (xs, ys) in groups.items():
+            self.plotly_fig.add_trace(
+                go.Scatter(
+                    x=xs,
+                    y=ys,
+                    mode="lines",
+                    fill="toself",
+                    fillcolor=facecolor,
+                    line=go.scatter.Line(color=edgecolor, width=linewidth),
+                    showlegend=False,
+                    xaxis="x{0}".format(self.axis_ct),
+                    yaxis="y{0}".format(self.axis_ct),
+                )
+            )
 
     def _draw_line_collection(self, props):
         """Draw a path collection without face colors (e.g. contour lines)

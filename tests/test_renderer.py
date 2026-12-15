@@ -1929,8 +1929,38 @@ def test_polar_rorigin_at_rmin_keeps_no_hole(rmin):
     assert plotly_fig.layout.polar.hole is None
 
 
+def _hexbin_polygons(plotly_fig):
+    """The hexagons of the plotly traces as (fillcolor, vertices) pairs, one
+    per None-separated subpath."""
+    polygons = []
+    for trace in plotly_fig.data:
+        xs = list(trace.x) + [None]
+        ys = list(trace.y) + [None]
+        vertices = []
+        for vx, vy in zip(xs, ys):
+            if vx is None:
+                polygons.append((trace.fillcolor, np.array(vertices, dtype=float)))
+                vertices = []
+            else:
+                vertices.append((vx, vy))
+    return polygons
+
+
+def _expected_hexbin_polygons(hb, xlog=False, ylog=False):
+    """The matplotlib hexagons in data coordinates: the hexagon path moved by
+    each bin offset, which is a log10 value on log axes."""
+    path = hb.get_paths()[0].vertices
+    expected = []
+    for ox, oy in hb.get_offsets():
+        x = path[:, 0] * 10**ox if xlog else path[:, 0] + ox
+        y = path[:, 1] * 10**oy if ylog else path[:, 1] + oy
+        expected.append(np.column_stack([x, y]))
+    return expected
+
+
 def test_hexbin_converts():
-    """Hexbin plots convert to hexagon-marker scatter traces."""
+    """Hexbin plots convert to filled scatter traces with one closed hexagon
+    per bin."""
     x = np.random.randn(2000)
     y = np.random.randn(2000)
     fig, ax = plt.subplots()
@@ -1938,20 +1968,21 @@ def test_hexbin_converts():
 
     plotly_fig = mpl_to_plotly(fig)
 
-    assert len(plotly_fig.data) == 1
-    trace = plotly_fig.data[0]
-    assert trace.type == "scatter"
-    assert trace.mode == "markers"
-    assert len(trace.x) == hb.get_offsets().shape[0]
-    assert trace.marker.symbol == "hexagon"
-    assert len(trace.marker.color) == len(trace.x)
+    for trace in plotly_fig.data:
+        assert trace.type == "scatter"
+        assert trace.mode == "lines"
+        assert trace.fill == "toself"
+    polygons = _hexbin_polygons(plotly_fig)
+    assert len(polygons) == hb.get_offsets().shape[0]
+    for _, vertices in polygons:
+        assert len(vertices) == 7
+        assert np.allclose(vertices[0], vertices[-1])
 
 
-@pytest.mark.parametrize("gridsize", [10, (30, 5)])
-def test_hexbin_markers_cover_the_hexagons(gridsize):
-    """Hexbin markers are as tall as the matplotlib hexagons and at least as
-    wide; plotly's hexagon marker of size s is s pixels tall and
-    s * sqrt(3) / 2 pixels wide."""
+@pytest.mark.parametrize("gridsize", [10, (30, 5), (5, 30)])
+def test_hexbin_polygons_match_the_hexagons(gridsize):
+    """Each bin converts to the matplotlib hexagon at its offset, filled with
+    the bin color."""
     rng = np.random.default_rng(0)
     fig, ax = plt.subplots()
     hb = ax.hexbin(
@@ -1960,20 +1991,38 @@ def test_hexbin_markers_cover_the_hexagons(gridsize):
 
     plotly_fig = mpl_to_plotly(fig)
 
-    hexagon = ax.transData.transform(hb.get_paths()[0].vertices)
-    width, height = hexagon.max(axis=0) - hexagon.min(axis=0)
-    size = plotly_fig.data[0].marker.size
-    assert size >= height - 1e-6
-    assert size * np.sqrt(3) / 2 >= width - 1e-6
-    assert size == pytest.approx(height) or size * np.sqrt(3) / 2 == (
-        pytest.approx(width)
+    colors = [
+        "rgba({},{},{},{})".format(*(int(c * 255) for c in rgba[:3]), rgba[3])
+        for rgba in hb.get_facecolors()
+    ]
+    actual = sorted(
+        (color, tuple(np.round(vertices, 9).ravel()))
+        for color, vertices in _hexbin_polygons(plotly_fig)
     )
+    expected = sorted(
+        (color, tuple(np.round(vertices, 9).ravel()))
+        for color, vertices in zip(colors, _expected_hexbin_polygons(hb))
+    )
+    assert actual == expected
+
+
+def test_hexbin_traces_group_bins_by_color():
+    """Bins with the same color share one trace."""
+    rng = np.random.default_rng(0)
+    fig, ax = plt.subplots()
+    hb = ax.hexbin(rng.standard_normal(500), rng.standard_normal(500), gridsize=10)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    n_colors = len(np.unique(hb.get_facecolors(), axis=0))
+    assert len(plotly_fig.data) == n_colors
+    assert len({trace.fillcolor for trace in plotly_fig.data}) == n_colors
 
 
 @pytest.mark.parametrize("scale", ["xscale", "yscale"])
-def test_hexbin_log_axis_markers_sit_at_the_bin_centers(scale):
+def test_hexbin_log_axis_polygons_match_the_hexagons(scale):
     """On log axes matplotlib keeps hexbin offsets as log10 values; the
-    markers sit at the bin centers in data coordinates."""
+    hexagons convert to their data coordinates."""
     rng = np.random.default_rng(0)
     x = 10 ** rng.uniform(0, 3, 500)
     y = 10 ** rng.uniform(0, 3, 500)
@@ -1982,16 +2031,21 @@ def test_hexbin_log_axis_markers_sit_at_the_bin_centers(scale):
 
     plotly_fig = mpl_to_plotly(fig)
 
-    trace = plotly_fig.data[0]
-    offsets = hb.get_offsets()
-    centers_x = 10 ** offsets[:, 0] if scale == "xscale" else offsets[:, 0]
-    centers_y = 10 ** offsets[:, 1] if scale == "yscale" else offsets[:, 1]
-    assert np.allclose(trace.x, centers_x)
-    assert np.allclose(trace.y, centers_y)
+    expected = _expected_hexbin_polygons(
+        hb, xlog=scale == "xscale", ylog=scale == "yscale"
+    )
+    actual = [vertices for _, vertices in _hexbin_polygons(plotly_fig)]
+    assert len(actual) == len(expected)
+
+    def center(vertices):
+        return tuple(np.round(vertices[:-1].mean(axis=0), 6))
+
+    for a, e in zip(sorted(actual, key=center), sorted(expected, key=center)):
+        assert np.allclose(a, e, rtol=1e-9)
 
 
-def test_hexbin_markers_keep_the_hexagon_edges():
-    """Hexbin markers are outlined with the hexagon edge colors and widths."""
+def test_hexbin_polygons_keep_the_hexagon_edges():
+    """Hexbin polygons are outlined with the hexagon edge colors and widths."""
     rng = np.random.default_rng(0)
     fig, ax = plt.subplots()
     ax.hexbin(
@@ -2004,13 +2058,13 @@ def test_hexbin_markers_keep_the_hexagon_edges():
 
     plotly_fig = mpl_to_plotly(fig)
 
-    line = plotly_fig.data[0].marker.line
-    assert line.color == "rgba(255,0,0,1.0)"
-    assert line.width == 2
+    for trace in plotly_fig.data:
+        assert trace.line.color == "rgba(255,0,0,1.0)"
+        assert trace.line.width == 2
 
 
-def test_hexbin_markers_without_edges_have_no_outline():
-    """Hexbins with edgecolors="none" convert to markers without outlines."""
+def test_hexbin_polygons_without_edges_have_no_outline():
+    """Hexbins with edgecolors="none" convert to polygons without outlines."""
     rng = np.random.default_rng(0)
     fig, ax = plt.subplots()
     ax.hexbin(
@@ -2022,4 +2076,5 @@ def test_hexbin_markers_without_edges_have_no_outline():
 
     plotly_fig = mpl_to_plotly(fig)
 
-    assert plotly_fig.data[0].marker.line.width == 0
+    for trace in plotly_fig.data:
+        assert trace.line.width == 0
