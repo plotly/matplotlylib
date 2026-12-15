@@ -215,6 +215,35 @@ def _legend_label(label):
     return label, None
 
 
+def _poly3d_faces(collection):
+    """Return the 3D faces of a Poly3DCollection and the mask of their padding.
+
+    The faces are an (n_faces, n_vertices, 3) array.  Faces with fewer than
+    n_vertices vertices are padded, and the mask is True at the padding.
+    matplotlib 3.11 holds the faces in ``_faces`` and ``_invalid_vertices``;
+    matplotlib 3.10 holds their vertices stacked in ``_vec``, one slice of
+    ``_segslices`` per face.  Collections without 3D faces give (None, None).
+    """
+    faces = getattr(collection, "_faces", None)
+    if faces is not None:
+        invalid = np.broadcast_to(
+            getattr(collection, "_invalid_vertices", False), faces.shape[:2]
+        )
+        return faces, invalid
+    # TODO: remove the _vec branch once pyproject.toml requires matplotlib>=3.11
+    vec = getattr(collection, "_vec", None)
+    slices = getattr(collection, "_segslices", None)
+    if vec is None or slices is None:
+        return None, None
+    lengths = np.array([s.stop - s.start for s in slices], dtype=int)
+    n_vertices = int(lengths.max(initial=0))
+    faces = np.full((len(slices), n_vertices, 3), np.nan)
+    for index, face_slice in enumerate(slices):
+        faces[index, : lengths[index]] = vec[:3, face_slice].T
+    invalid = np.arange(n_vertices) >= lengths[:, None]
+    return faces, invalid
+
+
 def _convert_collection_dash(linestyle):
     """Convert a matplotlib collection line style to a plotly dash string.
 
@@ -1288,13 +1317,13 @@ class PlotlyRenderer(Renderer):
         False otherwise.
         """
         mplobj = props["mplobj"]
-        faces = getattr(mplobj, "_faces", None)
+        faces, _ = _poly3d_faces(mplobj)
         if faces is None or len(faces) == 0 or faces.shape[1] != 4:
             return False
         if len(faces) % 6 != 0:
             return False
-        # _facecolor3d holds the (possibly shaded) face colors in the same
-        # order as _faces; get_facecolors() returns them depth-sorted
+        # _facecolor3d holds the (possibly shaded) face colors in the order
+        # of the faces; get_facecolors() returns them depth-sorted
         colors3d = getattr(mplobj, "_facecolor3d", None)
         if colors3d is None or len(colors3d) != len(faces):
             return False
