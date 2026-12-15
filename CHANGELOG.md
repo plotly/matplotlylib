@@ -7,6 +7,7 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 ### Added
 - Add support for converting matplotlib fill polygons (`plt.fill`) and other patches in data coordinates (such as `Circle`, `Ellipse`, `Wedge`, `Rectangle`, and `PathPatch`) to filled scatter traces in `mpl_to_plotly`, with closed outlines that keep the edge color, width, and line style; those without a face color export as outlines, and hidden ones are skipped [[#5](https://github.com/plotly/matplotlylib/pull/5)]
 - Add support for converting matplotlib polar plots to plotly polar subplots in `mpl_to_plotly`, including lines, scatter plots, and filled polygons, theta direction, rotation, and limits, log radial scales, radial origins, and background, grid, and frame colors [[#4](https://github.com/plotly/matplotlylib/pull/4)]
+- Add support for converting matplotlib bar charts on polar axes (`ax.bar`) to `barpolar` traces in `mpl_to_plotly`, including per-bar widths, bottoms, and face and edge colors [[#14](https://github.com/plotly/matplotlylib/pull/14)]
 
 ## [0.2.0] - 2026-12-04
 
