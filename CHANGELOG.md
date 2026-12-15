@@ -8,6 +8,7 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 - Add support for converting matplotlib fill polygons (`plt.fill`) and other patches in data coordinates (such as `Circle`, `Ellipse`, `Wedge`, `Rectangle`, and `PathPatch`) to filled scatter traces in `mpl_to_plotly`, with closed outlines that keep the edge color, width, and line style; those without a face color export as outlines, and hidden ones are skipped [[#5](https://github.com/plotly/matplotlylib/pull/5)]
 - Add support for converting matplotlib polar plots to plotly polar subplots in `mpl_to_plotly`, including lines, scatter plots, and filled polygons, theta direction, rotation, and limits, log radial scales, radial origins, and background, grid, and frame colors [[#4](https://github.com/plotly/matplotlylib/pull/4)]
 - Add support for converting matplotlib 3D line plots (`ax.plot` on `projection="3d"` axes) to scatter3d traces in `mpl_to_plotly`, with a plotly scene per 3D axes carrying the axis limits, labels, log scales, pane colors, box aspect and the camera view from `view_init` [[#9](https://github.com/plotly/matplotlylib/pull/9)]
+- Add support for converting matplotlib 3D contour plots (`ax.contour` on `projection="3d"` axes, including `zdir` and `offset` projections) to scatter3d line traces in `mpl_to_plotly`
 
 ## [0.2.0] - 2026-12-04
 
