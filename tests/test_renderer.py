@@ -1815,3 +1815,44 @@ def test_polar_fill_converts():
     assert trace.fillcolor == "rgba(0, 128, 128, 0.5)"
     assert trace.line.color == "rgba(220, 20, 60, 0.5)"
     assert trace.line.width == 2
+
+
+@pytest.mark.parametrize(
+    "zero_location, direction, thetamin, thetamax, sector",
+    [
+        ("E", 1, 0, 90, (0, 90)),
+        ("E", 1, 45, 180, (45, 180)),
+        ("N", 1, 0, 90, (90, 180)),
+        ("E", -1, 0, 90, (-90, 0)),
+        ("N", -1, 0, 90, (0, 90)),
+        ("W", 1, 30, 300, (-150, 120)),
+        ("S", -1, -45, 45, (-135, -45)),
+    ],
+)
+def test_polar_theta_limits_set_sector(
+    zero_location, direction, thetamin, thetamax, sector
+):
+    """The theta limits of polar axes set the plotly polar sector, in screen
+    degrees counterclockwise from the right after the matplotlib theta zero
+    location and direction, measured from the plotly angular axis rotation,
+    which plotly keeps in [-180, 180)."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.plot(np.radians([thetamin, thetamax]), [1, 2])
+    ax.set_theta_zero_location(zero_location)
+    ax.set_theta_direction(direction)
+    ax.set_thetamin(thetamin)
+    ax.set_thetamax(thetamax)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.polar.sector == pytest.approx(sector)
+
+
+def test_polar_full_circle_keeps_default_sector():
+    """Polar axes spanning the full circle leave the plotly sector unset."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.plot([0, 1], [1, 2])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.polar.sector is None

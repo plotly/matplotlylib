@@ -219,7 +219,12 @@ class PlotlyRenderer(Renderer):
         of positive angles, so both are taken from the matplotlib axes
         to map the two coordinate systems onto each other. Background,
         grid, and frame colors are taken from the matplotlib axes like
-        they are for cartesian axes.
+        they are for cartesian axes. Theta limits that span less than the
+        full circle set the plotly sector, which is in screen degrees
+        counterclockwise from the right. plotly keeps the rotation in
+        [-180, 180) and shows the angular ticks whose values lie in the
+        sector measured from that rotation, so the limits are placed from
+        the rotation in that range.
         """
         self.polar_ct += 1
         self.current_polar_subplot = (
@@ -236,11 +241,20 @@ class PlotlyRenderer(Renderer):
             x=mpltools.convert_x_domain(bounds, self.mpl_x_bounds),
             y=mpltools.convert_y_domain(bounds, self.mpl_y_bounds),
         )
+        rotation = (float(np.degrees(theta_offset)) + 180) % 360 - 180
+        sector = None
+        thetamin, thetamax = ax.get_thetamin(), ax.get_thetamax()
+        if abs(thetamax - thetamin) < 360:
+            ends = [
+                rotation + theta_direction * theta for theta in (thetamin, thetamax)
+            ]
+            sector = [min(ends), max(ends)]
         self.plotly_fig["layout"][self.current_polar_subplot] = go.layout.Polar(
             domain=domain,
+            sector=sector,
             bgcolor=_export_color(props["axesbg"]),
             angularaxis=dict(
-                rotation=float(np.degrees(theta_offset)),
+                rotation=rotation,
                 direction=("counterclockwise" if theta_direction >= 0 else "clockwise"),
                 tickvals=[float(t) for t in np.degrees(ax.xaxis.get_majorticklocs())],
                 ticktext=[t.get_text() for t in ax.xaxis.get_majorticklabels()],
