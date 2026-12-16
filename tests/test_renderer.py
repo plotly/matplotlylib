@@ -1856,3 +1856,36 @@ def test_polar_full_circle_keeps_default_sector():
     plotly_fig = mpl_to_plotly(fig)
 
     assert plotly_fig.layout.polar.sector is None
+
+
+def test_polar_log_rscale_sets_log_radial_axis():
+    """A log radial scale sets a log plotly radial axis with the range in
+    log10 units and the matplotlib tick labels as superscript powers."""
+    theta = np.linspace(0, 2 * np.pi, 50)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.plot(theta, 10 ** np.linspace(-1, 3, 50))
+    ax.set_rscale("log")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    radialaxis = plotly_fig.layout.polar.radialaxis
+    assert radialaxis.type == "log"
+    assert radialaxis.range == pytest.approx(np.log10(ax.get_ylim()))
+    exponents = np.round(np.log10(radialaxis.tickvals)).astype(int)
+    labels = dict(zip(exponents.tolist(), radialaxis.ticktext))
+    assert labels[-1] == "10<sup>−1</sup>"
+    assert labels[0] == "10<sup>0</sup>"
+    assert labels[2] == "10<sup>2</sup>"
+
+
+def test_polar_linear_rscale_keeps_linear_radial_axis():
+    """A linear radial scale keeps the plotly radial axis type and range in
+    data units."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.plot([0, 1], [1, 2])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    radialaxis = plotly_fig.layout.polar.radialaxis
+    assert radialaxis.type is None
+    assert radialaxis.range == pytest.approx(ax.get_ylim())

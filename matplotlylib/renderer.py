@@ -224,7 +224,8 @@ class PlotlyRenderer(Renderer):
         counterclockwise from the right. plotly keeps the rotation in
         [-180, 180) and shows the angular ticks whose values lie in the
         sector measured from that rotation, so the limits are placed from
-        the rotation in that range.
+        the rotation in that range. A log radial scale sets a log radial
+        axis, whose range plotly takes in log10 units.
         """
         self.polar_ct += 1
         self.current_polar_subplot = (
@@ -242,6 +243,7 @@ class PlotlyRenderer(Renderer):
             y=mpltools.convert_y_domain(bounds, self.mpl_y_bounds),
         )
         rotation = (float(np.degrees(theta_offset)) + 180) % 360 - 180
+        log_radius = ax.get_yscale() == "log"
         sector = None
         thetamin, thetamax = ax.get_thetamin(), ax.get_thetamax()
         if abs(thetamax - thetamin) < 360:
@@ -265,9 +267,16 @@ class PlotlyRenderer(Renderer):
                 linewidth=frame["linewidth"] if frame else 1,
             ),
             radialaxis=dict(
-                range=[float(v) for v in ax.get_ylim()],
+                type="log" if log_radius else None,
+                range=[
+                    float(np.log10(v)) if log_radius else float(v)
+                    for v in ax.get_ylim()
+                ],
                 tickvals=[float(t) for t in ax.yaxis.get_majorticklocs()],
-                ticktext=[t.get_text() for t in ax.yaxis.get_majorticklabels()],
+                ticktext=[
+                    mpltools.convert_mathtext_label(t.get_text())
+                    for t in ax.yaxis.get_majorticklabels()
+                ],
                 showgrid=radial_grid.get("gridOn", True),
                 gridcolor=_export_color(radial_grid.get("color", "#B0B0B0")),
                 showline=False,
