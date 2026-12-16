@@ -1889,3 +1889,41 @@ def test_polar_linear_rscale_keeps_linear_radial_axis():
     radialaxis = plotly_fig.layout.polar.radialaxis
     assert radialaxis.type is None
     assert radialaxis.range == pytest.approx(ax.get_ylim())
+
+
+@pytest.mark.parametrize(
+    "scale, rlim, rorigin, hole",
+    [
+        ("linear", (0, 8), -3, 3 / 11),
+        ("linear", (2, 10), 0, 2 / 10),
+        ("log", (1, 100), 0.1, 1 / 3),
+    ],
+)
+def test_polar_rorigin_below_rmin_sets_hole(scale, rlim, rorigin, hole):
+    """A radial origin below the radial minimum sets the plotly polar hole to
+    the fraction of the radius between the origin and the minimum, in the
+    radial scale, and keeps the radial range at the radial limits."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.plot([0, 1], [rlim[0] * 2, rlim[1] / 2])
+    ax.set_rscale(scale)
+    ax.set_rlim(*rlim)
+    ax.set_rorigin(rorigin)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    polar = plotly_fig.layout.polar
+    assert polar.hole == pytest.approx(hole)
+    expected_range = np.log10(rlim) if scale == "log" else rlim
+    assert polar.radialaxis.range == pytest.approx(expected_range)
+
+
+@pytest.mark.parametrize("rmin", [0, 2])
+def test_polar_rorigin_at_rmin_keeps_no_hole(rmin):
+    """Polar axes whose radial origin is the radial minimum have no hole."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.plot([0, 1], [3, 8])
+    ax.set_rmin(rmin)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.polar.hole is None

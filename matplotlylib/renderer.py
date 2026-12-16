@@ -225,7 +225,9 @@ class PlotlyRenderer(Renderer):
         [-180, 180) and shows the angular ticks whose values lie in the
         sector measured from that rotation, so the limits are placed from
         the rotation in that range. A log radial scale sets a log radial
-        axis, whose range plotly takes in log10 units.
+        axis, whose range plotly takes in log10 units. A radial origin below
+        the radial minimum sets the hole to the fraction of the radius
+        between the origin and the minimum, measured in the radial scale.
         """
         self.polar_ct += 1
         self.current_polar_subplot = (
@@ -244,6 +246,15 @@ class PlotlyRenderer(Renderer):
         )
         rotation = (float(np.degrees(theta_offset)) + 180) % 360 - 180
         log_radius = ax.get_yscale() == "log"
+        rmin, rmax = ax.get_ylim()
+        origin_t, rmin_t, rmax_t = (
+            ax.yaxis.get_transform()
+            .transform(np.reshape([ax.get_rorigin(), rmin, rmax], (-1, 1)))
+            .ravel()
+        )
+        hole = None
+        if origin_t < rmin_t < rmax_t:
+            hole = float((rmin_t - origin_t) / (rmax_t - origin_t))
         sector = None
         thetamin, thetamax = ax.get_thetamin(), ax.get_thetamax()
         if abs(thetamax - thetamin) < 360:
@@ -254,6 +265,7 @@ class PlotlyRenderer(Renderer):
         self.plotly_fig["layout"][self.current_polar_subplot] = go.layout.Polar(
             domain=domain,
             sector=sector,
+            hole=hole,
             bgcolor=_export_color(props["axesbg"]),
             angularaxis=dict(
                 rotation=rotation,
@@ -269,8 +281,7 @@ class PlotlyRenderer(Renderer):
             radialaxis=dict(
                 type="log" if log_radius else None,
                 range=[
-                    float(np.log10(v)) if log_radius else float(v)
-                    for v in ax.get_ylim()
+                    float(np.log10(v)) if log_radius else float(v) for v in (rmin, rmax)
                 ],
                 tickvals=[float(t) for t in ax.yaxis.get_majorticklocs()],
                 ticktext=[
