@@ -1793,3 +1793,25 @@ def test_polar_scatter_offsets_in_axes_coordinates():
     markers = _polar_marker_traces(plotly_fig)
     assert len(markers) == 1
     assert np.allclose(markers[0].r, [0.5])
+
+
+def test_polar_fill_converts():
+    """Filled polygons on polar axes convert to filled scatterpolar traces
+    with the polygon colors and width, and with the polygon vertices in
+    degrees, ending at the first vertex so the outline is closed."""
+    theta = np.linspace(0, 2 * np.pi, 8, endpoint=False)
+    r = np.arange(1, 9)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.fill(theta, r, facecolor="teal", edgecolor="crimson", alpha=0.5, linewidth=2)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    (trace,) = plotly_fig.data
+    assert trace.type == "scatterpolar"
+    assert trace.subplot == "polar"
+    assert trace.fill == "toself"
+    assert np.allclose(trace.theta, np.degrees(np.append(theta, theta[0])))
+    assert np.allclose(trace.r, np.append(r, r[0]))
+    assert trace.fillcolor == "rgba(0, 128, 128, 0.5)"
+    assert trace.line.color == "rgba(220, 20, 60, 0.5)"
+    assert trace.line.width == 2

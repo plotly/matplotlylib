@@ -1128,6 +1128,9 @@ class PlotlyRenderer(Renderer):
         elif isinstance(props["mplobj"], mpatches.StepPatch):
             self.msg += "    Drawing a step path\n"
             self._draw_step_path(props)
+        elif self.current_is_polar and props["coordinates"] == "data":
+            self.msg += "    Drawing a path on polar axes\n"
+            self._draw_polar_path(props)
         elif (
             isinstance(props["mplobj"], mpatches.Patch)
             and props["coordinates"] == "data"
@@ -1140,6 +1143,53 @@ class PlotlyRenderer(Renderer):
                 "I found a path object that I don't think is part "
                 "of a bar chart. Ignoring."
             )
+
+    def _draw_polar_path(self, props):
+        """Draw a path on polar axes, such as a polygon from ax.fill, as a
+        scatterpolar trace with theta in degrees, filled when the path has a
+        face color. Subpaths are separated by gaps in the trace, and closed
+        subpaths end at their first vertex so their outline is closed."""
+        style = props["style"]
+        theta = []
+        r = []
+        start = 0
+        vertices = iter(props["data"])
+        for code in props["pathcodes"]:
+            if code == "Z":
+                theta.append(theta[start])
+                r.append(r[start])
+                continue
+            vertex_theta, vertex_r = next(vertices)
+            if code == "M":
+                if theta:
+                    theta.append(None)
+                    r.append(None)
+                start = len(theta)
+            theta.append(float(np.degrees(vertex_theta)))
+            r.append(float(vertex_r))
+        label = props["mplobj"].get_label()
+        if not label or (isinstance(label, str) and label.startswith("_")):
+            label = None
+            showlegend = False
+        else:
+            showlegend = None
+        self.plotly_fig.add_trace(
+            go.Scatterpolar(
+                theta=theta,
+                r=r,
+                mode="lines",
+                name=label,
+                showlegend=showlegend,
+                subplot=self.current_polar_subplot,
+                line=go.scatterpolar.Line(
+                    color=_export_color(style["edgecolor"]),
+                    width=style["edgewidth"],
+                    dash=mpltools.convert_dash(style["dasharray"]),
+                ),
+                fill="toself" if style["facecolor"] != "none" else None,
+                fillcolor=_export_color(style["facecolor"]),
+            )
+        )
 
     def _draw_step_path(self, props):
         """Draw a matplotlib StepPatch as a step trace."""
