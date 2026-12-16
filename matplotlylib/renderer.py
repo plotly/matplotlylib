@@ -1193,7 +1193,8 @@ class PlotlyRenderer(Renderer):
                 theta.append(theta[start])
                 r.append(r[start])
                 continue
-            vertex_theta, vertex_r = next(vertices)
+            for _ in range({"C": 3, "S": 2}.get(code, 1)):
+                vertex_theta, vertex_r = next(vertices)
             if code == "M":
                 if theta:
                     theta.append(None)
