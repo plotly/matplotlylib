@@ -1669,3 +1669,65 @@ def test_mixed_cartesian_and_polar_subplots_domain():
     assert plotly_fig.layout.xaxis.domain is not None
     assert plotly_fig.layout.polar.domain.x is not None
     assert plotly_fig.layout.xaxis.domain[1] <= plotly_fig.layout.polar.domain.x[0]
+
+
+def _polar_axes(mixed):
+    """Return a figure and its polar axes, after a cartesian line plot if mixed."""
+    if mixed:
+        fig = plt.figure(figsize=(9, 4))
+        fig.add_subplot(1, 2, 1).plot([0, 1], [0, 1])
+        return fig, fig.add_subplot(1, 2, 2, projection="polar")
+    fig = plt.figure()
+    return fig, fig.add_subplot(projection="polar")
+
+
+_SKIPPED_POLAR_ARTISTS = {
+    "bar": (lambda ax: ax.bar([0.5, 1.5], [1, 2], width=0.5), "Bars on polar"),
+    "hist": (lambda ax: ax.hist([0.5, 1.5, 1.6], bins=3), "Bars on polar"),
+    "stairs": (lambda ax: ax.stairs([1, 2], [0, 1, 2]), "Step paths on polar"),
+    "xlabel": (lambda ax: ax.set_xlabel("angle"), "Axis labels on polar"),
+    "ylabel": (lambda ax: ax.set_ylabel("radius"), "Axis labels on polar"),
+}
+
+
+@pytest.mark.parametrize("mixed", [False, True], ids=["polar", "mixed"])
+@pytest.mark.parametrize("name", list(_SKIPPED_POLAR_ARTISTS))
+def test_polar_bars_steps_and_labels_warn_and_are_skipped(name, mixed):
+    """Bars, step paths, and axis labels on polar axes are skipped with a
+    warning; the cartesian subplot of a mixed figure keeps only its own line
+    and has no axis titles."""
+    draw, message = _SKIPPED_POLAR_ARTISTS[name]
+    fig, ax = _polar_axes(mixed)
+    draw(ax)
+
+    with pytest.warns(UserWarning, match=message):
+        plotly_fig = mpl_to_plotly(fig)
+
+    assert [trace.type for trace in plotly_fig.data] == (["scatter"] if mixed else [])
+    assert plotly_fig.layout.xaxis.title.text is None
+    assert plotly_fig.layout.yaxis.title.text is None
+
+
+@pytest.mark.parametrize("mixed", [False, True], ids=["polar", "mixed"])
+def test_polar_data_text_is_a_paper_annotation(mixed):
+    """Text in data coordinates on polar axes is a paper-referenced annotation
+    at its position within the polar subplot domain, to within 0.002 paper
+    units."""
+    fig, ax = _polar_axes(mixed)
+    ax.set_rlim(0, 1)
+    text = ax.text(0.5, 0.5, "polar text")
+    fx, fy = ax.transAxes.inverted().transform(
+        text.get_transform().transform(text.get_position())
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    (annotation,) = plotly_fig.layout.annotations
+    domain = plotly_fig.layout.polar.domain
+    assert (annotation.xref, annotation.yref) == ("paper", "paper")
+    assert annotation.x == pytest.approx(
+        domain.x[0] + fx * (domain.x[1] - domain.x[0]), abs=2e-3
+    )
+    assert annotation.y == pytest.approx(
+        domain.y[0] + fy * (domain.y[1] - domain.y[0]), abs=2e-3
+    )

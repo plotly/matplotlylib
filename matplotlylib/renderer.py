@@ -498,6 +498,10 @@ class PlotlyRenderer(Renderer):
         self._legend_visible = False
 
     def draw_bars(self, bars):
+        if self.current_is_polar and self.bar_containers:
+            self.msg += "    Bars on polar axes, not drawing\n"
+            warnings.warn("Bars on polar axes are not converted. Ignoring.")
+            return
         # sort bars according to bar containers
         mpl_traces = []
         for container in self.bar_containers:
@@ -1139,6 +1143,10 @@ class PlotlyRenderer(Renderer):
 
     def _draw_step_path(self, props):
         """Draw a matplotlib StepPatch as a step trace."""
+        if self.current_is_polar:
+            self.msg += "    Step path on polar axes, not drawing\n"
+            warnings.warn("Step paths on polar axes are not converted. Ignoring.")
+            return
         if props["coordinates"] != "data":
             self.msg += "    Step path is not in data coordinates, not drawing\n"
             return
@@ -1250,7 +1258,10 @@ class PlotlyRenderer(Renderer):
             align = props["style"]["halign"]  # mpl default
         if "annotations" not in self.plotly_fig["layout"]:
             self.plotly_fig["layout"]["annotations"] = []
-        if props["text_type"] == "xlabel":
+        if self.current_is_polar and props["text_type"] in ("xlabel", "ylabel"):
+            self.msg += "      Axis label on polar axes, not drawing\n"
+            warnings.warn("Axis labels on polar axes are not converted. Ignoring.")
+        elif props["text_type"] == "xlabel":
             self.msg += "      Text object is an xlabel\n"
             self.draw_xlabel(**props)
         elif props["text_type"] == "ylabel":
@@ -1271,8 +1282,8 @@ class PlotlyRenderer(Renderer):
                     "        Skipping legend text annotation (using native legend)\n"
                 )
                 return
-            if props["coordinates"] != "data":
-                self.msg += "        Text object isn't linked to 'data' coordinates\n"
+            if props["coordinates"] != "data" or self.current_is_polar:
+                self.msg += "        Text object isn't on cartesian 'data' axes\n"
                 x_px, y_px = (
                     props["mplobj"].get_transform().transform(props["position"])
                 )
