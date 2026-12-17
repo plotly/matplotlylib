@@ -2177,3 +2177,18 @@ def test_non_axes_data_blended_rectangles_warn_and_do_not_convert(make_transform
         plotly_fig = mpl_to_plotly(fig)
 
     assert len(plotly_fig.layout.shapes) == 0
+
+
+def test_labeled_span_legend_emits_no_path_warning(recwarn):
+    """Legend patches for labeled spans use the native legend without warning."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10], label="line")
+    ax.axhspan(2, 4, xmin=0.2, xmax=0.6, color="orange", label="axhspan")
+    ax.axvspan(6, 8, ymin=0.1, ymax=0.5, color="green", label="axvspan")
+    ax.legend()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.shapes) == 2
+    path_warnings = [w for w in recwarn if "path object" in str(w.message)]
+    assert path_warnings == []

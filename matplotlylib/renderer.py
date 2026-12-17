@@ -1287,6 +1287,9 @@ class PlotlyRenderer(Renderer):
         is_bar = mpltools.is_bar(self.current_mpl_ax.containers, **props)
         if is_bar:
             self.current_bars += [props]
+        elif props["coordinates"] == "axes" and self._processing_legend:
+            # dealing with legend graphical elements
+            self.msg += "    Using native legend\n"
         elif isinstance(props["mplobj"], mpatches.StepPatch):
             self.msg += "    Drawing a step path\n"
             self._draw_step_path(props)
@@ -1294,11 +1297,8 @@ class PlotlyRenderer(Renderer):
             self.msg += "    Drawing a path on polar axes\n"
             self._draw_polar_path(props)
         elif self._is_axes_span(props):
-            if self._processing_legend:
-                self.msg += "    Using native legend\n"
-            else:
-                self.msg += "    Drawing an axes span\n"
-                self._draw_axes_span(props)
+            self.msg += "    Drawing an axes span\n"
+            self._draw_axes_span(props)
         elif (
             isinstance(props["mplobj"], mpatches.Patch)
             and props["coordinates"] == "data"
