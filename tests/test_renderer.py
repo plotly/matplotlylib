@@ -2076,3 +2076,35 @@ def test_labeled_axvspan_shows_in_legend():
     assert labeled.name == "span"
     assert labeled.showlegend is True
     assert unlabeled.showlegend is None
+
+
+@pytest.mark.parametrize(
+    "xlim, ylim",
+    [
+        ((0, 10), (0, 1)),
+        ((0, 1), (0, 10)),
+        ((0, 1), (0, 1)),
+    ],
+    ids=["unit_ylim", "unit_xlim", "unit_square"],
+)
+def test_spans_convert_on_unit_axis_limits(xlim, ylim):
+    """axhspan and axvspan still convert to layout shapes when xlim or ylim
+    equals (0, 1), where the blended transform matrix matches transAxes."""
+    fig, ax = plt.subplots()
+    ax.plot(xlim, ylim)
+    ax.set_xlim(*xlim)
+    ax.set_ylim(*ylim)
+    ax.axhspan(0.2, 0.4, xmin=0.1, xmax=0.7)
+    ax.axvspan(0.6, 0.8, ymin=0.15, ymax=0.85)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 1
+    assert len(plotly_fig.layout.shapes) == 2
+    hspan, vspan = plotly_fig.layout.shapes
+    assert hspan.xref == "x domain"
+    assert hspan.yref == "y"
+    assert np.allclose([hspan.x0, hspan.x1, hspan.y0, hspan.y1], [0.1, 0.7, 0.2, 0.4])
+    assert vspan.xref == "x"
+    assert vspan.yref == "y domain"
+    assert np.allclose([vspan.x0, vspan.x1, vspan.y0, vspan.y1], [0.6, 0.8, 0.15, 0.85])

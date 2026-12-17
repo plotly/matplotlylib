@@ -174,11 +174,6 @@ def _find_blended_transform(transform):
     return None
 
 
-def _has_blended_transform(transform):
-    """Check whether a matplotlib transform contains a blended transform."""
-    return _find_blended_transform(transform) is not None
-
-
 def _is_axis_aligned_rectangle(points):
     """Check whether polygon vertices trace an axis-aligned rectangle: every
     vertex is a corner of the bounding box and all four corners appear."""
@@ -951,18 +946,35 @@ class PlotlyRenderer(Renderer):
         self.msg += "    Heck yeah, I drew that reference line\n"
         return True
 
+    def _to_display_points(self, points, coordinates):
+        """Convert path vertices from mplexporter's coordinate frame into
+        display (pixel) coordinates on the current axes."""
+        if coordinates == "display":
+            return points
+        if coordinates == "axes":
+            return self.current_mpl_ax.transAxes.transform(points)
+        if coordinates == "data":
+            return self.current_mpl_ax.transData.transform(points)
+        return points
+
     def _is_axes_span(self, props):
         """Check whether a path qualifies as a reference span (e.g. axhspan,
         axvspan): an axis-aligned rectangle in a blended axes/data
         transform."""
+        if self.current_is_polar:
+            return False
         if not isinstance(props["mplobj"], (mpatches.Rectangle, mpatches.Polygon)):
             return False
-        if not (
-            props["coordinates"] == "display"
-            and _has_blended_transform(props["mplobj"].get_transform())
-        ):
+        if props["coordinates"] not in ("display", "axes", "data"):
             return False
-        return _is_axis_aligned_rectangle(props["data"])
+        blended = _find_blended_transform(props["mplobj"].get_transform())
+        if blended is None:
+            return False
+        ax = self.current_mpl_ax
+        if not (blended._x is ax.transAxes or blended._y is ax.transAxes):
+            return False
+        px_points = self._to_display_points(props["data"], props["coordinates"])
+        return _is_axis_aligned_rectangle(px_points)
 
     def _draw_axes_span(self, props):
         """Draw a reference span (axhspan/axvspan) as a layout shape.
@@ -971,10 +983,10 @@ class PlotlyRenderer(Renderer):
         axis domain, so they stay fixed to the axes on pan/zoom; sides given
         in data coordinates map onto the data axis."""
         ax = self.current_mpl_ax
-        px_points = props["data"]
+        px_points = self._to_display_points(props["data"], props["coordinates"])
         blended = _find_blended_transform(props["mplobj"].get_transform())
-        x_in_axes = blended._x == ax.transAxes
-        y_in_axes = blended._y == ax.transAxes
+        x_in_axes = blended._x is ax.transAxes
+        y_in_axes = blended._y is ax.transAxes
         axes_points = ax.transAxes.inverted().transform(px_points)
         data_points = ax.transData.inverted().transform(px_points)
         xs = (axes_points if x_in_axes else data_points)[:, 0]
@@ -1275,18 +1287,18 @@ class PlotlyRenderer(Renderer):
         elif self.current_is_polar and props["coordinates"] == "data":
             self.msg += "    Drawing a path on polar axes\n"
             self._draw_polar_path(props)
-        elif (
-            isinstance(props["mplobj"], mpatches.Patch)
-            and props["coordinates"] == "data"
-        ):
-            self.msg += "    Drawing a filled patch\n"
-            self._draw_filled_patch(props)
         elif self._is_axes_span(props):
             if self._processing_legend:
                 self.msg += "    Using native legend\n"
             else:
                 self.msg += "    Drawing an axes span\n"
                 self._draw_axes_span(props)
+        elif (
+            isinstance(props["mplobj"], mpatches.Patch)
+            and props["coordinates"] == "data"
+        ):
+            self.msg += "    Drawing a filled patch\n"
+            self._draw_filled_patch(props)
         else:
             self.msg += "    This path isn't a bar, not drawing\n"
             warnings.warn(
