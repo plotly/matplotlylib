@@ -10,8 +10,10 @@ import io
 from . import utils
 
 import matplotlib
+import numpy as np
 from matplotlib import transforms
 from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.path import Path
 
 
 class Exporter(object):
@@ -262,6 +264,37 @@ class Exporter(object):
             # offsets placed by transData; get_offsets() holds them as
             # (theta, r) data values.
             offset_coords, offsets = "data", collection.get_offsets()
+
+        if (
+            ax.name != "polar"
+            and path_coords != "data"
+            and force_pathtrans is None
+            and collection.get_transform().contains_branch(ax.transData)
+        ):
+            # _prepare_points applies non-affine axis scales (such as log)
+            # to paths placed by transData and strips transData from the
+            # returned affine transform; use the pre-scale paths and the
+            # original transform so vertices stay in data coordinates.
+            transform = collection.get_transform()
+            path_coords = "data"
+            paths = collection.get_paths()
+            if collection.have_units():
+                paths = [
+                    (
+                        Path(
+                            np.column_stack(
+                                [
+                                    collection.convert_xunits(path.vertices[:, 0]),
+                                    collection.convert_yunits(path.vertices[:, 1]),
+                                ]
+                            ),
+                            path.codes,
+                        )
+                        if len(path.vertices)
+                        else path
+                    )
+                    for path in paths
+                ]
 
         processed_paths = [utils.SVG_path(path) for path in paths]
         processed_paths = [

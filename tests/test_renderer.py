@@ -560,6 +560,71 @@ def test_contourf_bands_date_xaxis():
         assert all(isinstance(v, str) for v in t.x if v is not None)
 
 
+@pytest.mark.parametrize(
+    "xscale, yscale",
+    [
+        ("log", "linear"),
+        ("linear", "log"),
+        ("log", "log"),
+    ],
+)
+def test_contourf_bands_log_scale(xscale, yscale):
+    """Contourf bands on log-scale axes render as filled traces in data units,
+    with None separating disjoint subpaths."""
+    x = np.geomspace(1, 100, 30) if xscale == "log" else np.linspace(-3, 3, 30)
+    y = np.geomspace(1, 100, 30) if yscale == "log" else np.linspace(-3, 3, 30)
+    X, Y = np.meshgrid(x, y)
+    sx = np.log10(X) * 3 if xscale == "log" else X
+    sy = np.log10(Y) * 3 if yscale == "log" else Y
+    fig, ax = plt.subplots()
+    ax.contourf(X, Y, np.sin(sx) * np.cos(sy), levels=6)
+    ax.set_xscale(xscale)
+    ax.set_yscale(yscale)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.xaxis.type == xscale
+    assert plotly_fig.layout.yaxis.type == yscale
+    filled = [t for t in plotly_fig.data if t.fill == "toself"]
+    assert len(filled) > 0
+    assert any(None in t.x for t in filled)
+    for t in filled:
+        assert [v is None for v in t.x] == [v is None for v in t.y]
+    all_x = [v for t in filled for v in t.x if v is not None]
+    all_y = [v for t in filled for v in t.y if v is not None]
+    assert min(all_x) == pytest.approx(x[0])
+    assert max(all_x) == pytest.approx(x[-1])
+    assert min(all_y) == pytest.approx(y[0])
+    assert max(all_y) == pytest.approx(y[-1])
+
+
+def test_contourf_bands_date_xaxis_log_yaxis():
+    """Contourf bands on a date x-axis and log y-axis keep date strings on x
+    and data units on y."""
+    dates = [
+        datetime.datetime(2023, 1, 1) + datetime.timedelta(days=i) for i in range(20)
+    ]
+    y = np.geomspace(1, 100, 20)
+    X, Y = np.meshgrid(np.linspace(-3, 3, 20), np.log10(y) * 3)
+    fig, ax = plt.subplots()
+    ax.contourf(dates, y, np.sin(X) * np.cos(Y), levels=6)
+    ax.set_yscale("log")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.xaxis.type == "date"
+    assert plotly_fig.layout.yaxis.type == "log"
+    filled = [t for t in plotly_fig.data if t.fill == "toself"]
+    assert len(filled) > 0
+    assert any(None in t.x for t in filled)
+    for t in filled:
+        assert [v is None for v in t.x] == [v is None for v in t.y]
+        assert all(isinstance(v, str) for v in t.x if v is not None)
+    all_y = [v for t in filled for v in t.y if v is not None]
+    assert min(all_y) == pytest.approx(1.0)
+    assert max(all_y) == pytest.approx(100.0)
+
+
 def test_filled_path_collection_curve_codes():
     """Filled paths with Bezier curve codes export every vertex of each
     subpath, so the curved outline spans its full extent and the following
