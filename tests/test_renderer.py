@@ -1842,6 +1842,53 @@ def test_polar_bar_all_hidden_skips_trace():
     assert len(plotly_fig.data) == 0
 
 
+def test_polar_bar_inverted_log_radial_axis_clamps_zero_base():
+    """On an inverted log radial axis, non-positive bar bases clamp to the
+    smaller radial limit so bars grow inward from the outer rim."""
+    theta = np.linspace(0, 2 * np.pi, 5, endpoint=False)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(theta, [0.5, 1, 10, 100, 1000], width=0.5, log=True)
+    ax.set_rlim(1000, 1)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    radialaxis = plotly_fig.layout.polar.radialaxis
+    assert radialaxis.type == "log"
+    assert radialaxis.range == pytest.approx([3.0, 0.0])
+    trace = plotly_fig.data[0]
+    assert np.allclose(trace.base, [1.0, 1.0, 1.0, 1.0, 1.0])
+    assert np.allclose(trace.r, [0.0, 0.0, 9.0, 99.0, 999.0])
+
+
+def test_polar_bar_log_radial_axis_clamps_zero_base_to_rmin():
+    """On a log radial axis, non-positive bar bases clamp to the lower limit
+    while preserving the outer radius of each bar."""
+    theta = np.linspace(0, 2 * np.pi, 3, endpoint=False)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(theta, [1, 10, 100], width=0.5, log=True)
+    ax.set_rlim(0.5, 100)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    trace = plotly_fig.data[0]
+    assert np.allclose(trace.base, [0.5, 0.5, 0.5])
+    assert np.allclose(np.array(trace.base) + np.array(trace.r), [1.0, 10.0, 100.0])
+
+
+def test_polar_bar_log_radial_axis_keeps_positive_bottoms():
+    """On a log radial axis, explicit positive bottoms are preserved."""
+    theta = np.linspace(0, 2 * np.pi, 3, endpoint=False)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(theta, [9, 90, 900], bottom=[1, 10, 100], width=0.5, log=True)
+    ax.set_rlim(1000, 1)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    trace = plotly_fig.data[0]
+    assert np.allclose(trace.base, [1.0, 10.0, 100.0])
+    assert np.allclose(trace.r, [9.0, 90.0, 900.0])
+
+
 def _polar_axes(mixed):
     """Return a figure and its polar axes, after a cartesian line plot if mixed."""
     if mixed:

@@ -574,10 +574,17 @@ class PlotlyRenderer(Renderer):
                     name, showlegend = _legend_label(bar_props["mplobj"].get_label())
                     if name is not None:
                         break
+            if self.current_mpl_ax.get_yscale() == "log":
+                r_low = float(min(self.current_mpl_ax.get_ylim()))
+                base = [r_low if b["y0"] <= 0 else b["y0"] for b in visible]
+                r = [max(b["y1"] - y0, 0.0) for b, y0 in zip(visible, base)]
+            else:
+                base = [b["y0"] for b in visible]
+                r = [b["y1"] - b["y0"] for b in visible]
             bar = go.Barpolar(
                 theta=[np.degrees(b["x0"] + (b["x1"] - b["x0"]) / 2) for b in visible],
-                r=[b["y1"] - b["y0"] for b in visible],
-                base=[b["y0"] for b in visible],
+                r=r,
+                base=base,
                 width=[np.degrees(b["x1"] - b["x0"]) for b in visible],
                 name=name,
                 showlegend=showlegend,
