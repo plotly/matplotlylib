@@ -1757,6 +1757,58 @@ def test_polar_bar_alpha_rides_in_colors():
     assert trace.marker.line.color == ("rgba(0, 0, 0, 0.4)",) * 2
 
 
+def test_polar_bar_label_used_in_legend():
+    """Labeled polar bar series export their names and show in the legend."""
+    theta = np.linspace(0, 2 * np.pi, 4, endpoint=False)
+    lower = np.array([3.0, 5.0, 2.0, 4.0])
+    upper = np.array([1.0, 2.0, 1.0, 3.0])
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(theta, lower, width=0.5, label="0-5 m/s")
+    ax.bar(theta, upper, bottom=lower, width=0.5, label="5-10 m/s")
+    ax.legend()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.showlegend is True
+    assert [t.name for t in plotly_fig.data] == ["0-5 m/s", "5-10 m/s"]
+    assert all(t.showlegend is not False for t in plotly_fig.data)
+
+
+def test_polar_bar_without_label_hidden_from_legend():
+    """Unlabeled and underscore-labeled polar bars stay out of the legend."""
+    theta = np.linspace(0, 2 * np.pi, 4, endpoint=False)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(theta, [1, 2, 3, 4], width=0.5)
+    ax.bar(theta, [0.5, 0.5, 0.5, 0.5], width=0.5, label="_hidden")
+    ax.plot(theta, [2, 2, 2, 2], label="Threshold")
+    ax.legend()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.showlegend is True
+    bar_traces = [t for t in plotly_fig.data if t.type == "barpolar"]
+    assert len(bar_traces) == 2
+    assert all(t.name is None for t in bar_traces)
+    assert all(t.showlegend is False for t in bar_traces)
+
+
+def test_polar_hist_label_used_in_legend():
+    """Labeled polar histograms export their names from the first bar patch."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.hist(
+        [np.linspace(0, np.pi, 12), np.linspace(np.pi, 2 * np.pi, 12)],
+        bins=6,
+        label=["Group A", "Group B"],
+    )
+    ax.legend()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.showlegend is True
+    assert [t.name for t in plotly_fig.data] == ["Group A", "Group B"]
+    assert all(t.showlegend is not False for t in plotly_fig.data)
+
+
 def _polar_axes(mixed):
     """Return a figure and its polar axes, after a cartesian line plot if mixed."""
     if mixed:

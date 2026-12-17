@@ -536,16 +536,19 @@ class PlotlyRenderer(Renderer):
         mpl_traces = []
         for container in self.bar_containers:
             mpl_traces.append(
-                [
-                    bar_props
-                    for bar_props in self.current_bars
-                    if bar_props["mplobj"] in container
-                ]
+                (
+                    container,
+                    [
+                        bar_props
+                        for bar_props in self.current_bars
+                        if bar_props["mplobj"] in container
+                    ],
+                )
             )
-        for trace in mpl_traces:
-            self.draw_bar(trace)
+        for container, trace in mpl_traces:
+            self.draw_bar(trace, label=container.get_label())
 
-    def draw_bar(self, coll):
+    def draw_bar(self, coll, label=None):
         """Draw a collection of similar patches as a bar chart.
 
         After bars are sorted, an appropriate data dictionary must be created
@@ -561,11 +564,19 @@ class PlotlyRenderer(Renderer):
         trace = [mpltools.make_bar(**bar_props) for bar_props in coll]
         if self.current_is_polar:
             self.msg += "    Attempting to draw a polar bar chart\n"
+            name, showlegend = _legend_label(label)
+            if name is None:
+                for bar_props in coll:
+                    name, showlegend = _legend_label(bar_props["mplobj"].get_label())
+                    if name is not None:
+                        break
             bar = go.Barpolar(
                 theta=[np.degrees(b["x0"] + (b["x1"] - b["x0"]) / 2) for b in trace],
                 r=[b["y1"] - b["y0"] for b in trace],
                 base=[b["y0"] for b in trace],
                 width=[np.degrees(b["x1"] - b["x0"]) for b in trace],
+                name=name,
+                showlegend=showlegend,
                 subplot=self.current_polar_subplot,
                 marker=go.barpolar.Marker(
                     color=[_export_color(b["facecolor"]) for b in trace],
