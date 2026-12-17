@@ -560,6 +560,52 @@ def test_contourf_bands_date_xaxis():
         assert all(isinstance(v, str) for v in t.x if v is not None)
 
 
+def test_contourf_bands_date_yaxis():
+    """Contourf bands on a date y-axis export date strings and a date y-axis,
+    with None separating disjoint subpaths."""
+    dates = [
+        datetime.datetime(2023, 1, 1) + datetime.timedelta(days=i) for i in range(30)
+    ]
+    x = np.linspace(-3, 3, 30)
+    X, Y = np.meshgrid(x, np.linspace(-3, 3, 30))
+    fig, ax = plt.subplots()
+    ax.contourf(x, dates, np.sin(X) * np.cos(Y), 10)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.yaxis.type == "date"
+    assert list(plotly_fig.layout.yaxis.range) == [
+        "2023-01-01 00:00:00",
+        "2023-01-30 00:00:00",
+    ]
+    filled = [t for t in plotly_fig.data if t.fill == "toself"]
+    split = [t for t in filled if None in t.y]
+    assert len(split) > 0
+    for t in split:
+        assert [v is None for v in t.x] == [v is None for v in t.y]
+        assert all(isinstance(v, str) for v in t.y if v is not None)
+
+
+def test_line_plot_date_yaxis():
+    """Line plots on a date y-axis export date strings on y and a date y-axis."""
+    dates = [
+        datetime.datetime(2023, 1, 1),
+        datetime.datetime(2023, 1, 2),
+        datetime.datetime(2023, 1, 3),
+    ]
+    fig, ax = plt.subplots()
+    ax.plot([1, 2, 3], dates)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.yaxis.type == "date"
+    assert list(plotly_fig.data[0].y) == [
+        "2023-01-01 00:00:00",
+        "2023-01-02 00:00:00",
+        "2023-01-03 00:00:00",
+    ]
+
+
 @pytest.mark.parametrize(
     "xscale, yscale",
     [
@@ -1406,7 +1452,7 @@ def test_axvline_and_axhline_on_date_xaxis():
 
 
 def test_axhline_on_date_yaxis():
-    """axhline with a datetime on a date y-axis converts without crashing."""
+    """axhline with a datetime on a date y-axis exports date string coordinates."""
     dates = [datetime.datetime(2023, 1, i) for i in range(1, 10)]
     fig, ax = plt.subplots()
     ax.plot(range(len(dates)), dates)
@@ -1421,9 +1467,10 @@ def test_axhline_on_date_yaxis():
     assert shape.yref == "y"
     assert abs(shape.x0 - 0.0) < 1e-9
     assert abs(shape.x1 - 1.0) < 1e-9
-    expected_y = float(matplotlib.dates.date2num(dates[3]))
-    assert abs(shape.y0 - expected_y) < 1e-9
-    assert abs(shape.y1 - expected_y) < 1e-9
+    assert isinstance(shape.y0, str)
+    assert isinstance(shape.y1, str)
+    assert shape.y0.startswith("2023-01-04")
+    assert shape.y1.startswith("2023-01-04")
 
 
 def test_reference_lines_custom_limits_and_subplots():

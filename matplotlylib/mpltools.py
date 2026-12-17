@@ -495,7 +495,7 @@ def prep_ticks(ax, index, ax_type, props):
     # get tick label formatting information
     mpl_formatter = axis.get_major_formatter()
     formatter = mpl_formatter.__class__.__name__
-    if ax_type == "x" and "DateFormatter" in formatter:
+    if "DateFormatter" in formatter:
         axis_dict["type"] = "date"
         tickvalues = props["axes"][index]["tickvalues"]
         if tickvalues is not None:
@@ -505,7 +505,8 @@ def prep_ticks(ax, index, ax_type, props):
             axis_dict.pop("tick0", None)
             axis_dict.pop("dtick", None)
             axis_dict.pop("tickmode", None)
-        axis_dict["range"] = mpl_dates_to_datestrings(props["xlim"], mpl_formatter)
+        lim_key = "xlim" if ax_type == "x" else "ylim"
+        axis_dict["range"] = mpl_dates_to_datestrings(props[lim_key], mpl_formatter)
 
     if formatter == "LogFormatterMathtext":
         axis_dict["exponentformat"] = "e"

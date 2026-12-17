@@ -221,6 +221,7 @@ class PlotlyRenderer(Renderer):
         self.current_bars = []
         self.axis_ct = 0
         self.x_is_mpl_date = False
+        self.y_is_mpl_date = False
         self.current_is_polar = False
         self.polar_ct = 0
         self.current_polar_subplot = None
@@ -231,21 +232,36 @@ class PlotlyRenderer(Renderer):
         self._legend_visible = False
         self.axes_list = []
 
+    def _convert_axis_dates(self, values, axis):
+        """Convert matplotlib date numbers on `axis` to date strings.
+
+        None values (subpath separators) stay None.
+        """
+        formatter = axis.get_major_formatter()
+        if any(val is None for val in values):
+            valid = [val for val in values if val is not None]
+            converted = mpltools.mpl_dates_to_datestrings(valid, formatter)
+            conv_iter = iter(converted)
+            return [next(conv_iter) if val is not None else None for val in values]
+        return mpltools.mpl_dates_to_datestrings(values, formatter)
+
     def _convert_x_dates(self, x):
         """Convert x values to date strings when the x-axis is a date axis.
 
         None values (subpath separators) stay None.
         """
         if self.x_is_mpl_date:
-            formatter = self.current_mpl_ax.get_xaxis().get_major_formatter()
-            if any(val is None for val in x):
-                valid_x = [val for val in x if val is not None]
-                converted = mpltools.mpl_dates_to_datestrings(valid_x, formatter)
-                conv_iter = iter(converted)
-                x = [next(conv_iter) if val is not None else None for val in x]
-            else:
-                x = mpltools.mpl_dates_to_datestrings(x, formatter)
+            x = self._convert_axis_dates(x, self.current_mpl_ax.get_xaxis())
         return x
+
+    def _convert_y_dates(self, y):
+        """Convert y values to date strings when the y-axis is a date axis.
+
+        None values (subpath separators) stay None.
+        """
+        if self.y_is_mpl_date:
+            y = self._convert_axis_dates(y, self.current_mpl_ax.get_yaxis())
+        return y
 
     def _open_polar_axes(self, ax, props):
         """Create a plotly polar layout object for a matplotlib polar axes.
@@ -520,6 +536,8 @@ class PlotlyRenderer(Renderer):
 
         if "type" in dir(xaxis) and xaxis["type"] == "date":
             self.x_is_mpl_date = True
+        if "type" in dir(yaxis) and yaxis["type"] == "date":
+            self.y_is_mpl_date = True
 
     def close_axes(self, ax):
         """Close the axes object and clean up.
@@ -536,6 +554,7 @@ class PlotlyRenderer(Renderer):
         self.draw_bars(self.current_bars)
         self.msg += "  Closing axes\n"
         self.x_is_mpl_date = False
+        self.y_is_mpl_date = False
         self.current_is_polar = False
 
     def open_legend(self, legend, props):
@@ -654,6 +673,8 @@ class PlotlyRenderer(Renderer):
             bar_gap = mpltools.get_bar_gap(
                 [bar["y0"] for bar in trace], [bar["y1"] for bar in trace]
             )
+            if self.y_is_mpl_date:
+                y = self._convert_y_dates([bar["y0"] for bar in trace])
         bar = go.Bar(
             orientation=orientation,
             x=x,
@@ -816,6 +837,8 @@ class PlotlyRenderer(Renderer):
             )
             if self.x_is_mpl_date:
                 marked_line["x"] = self._convert_x_dates(marked_line["x"])
+            if self.y_is_mpl_date:
+                marked_line["y"] = self._convert_y_dates(marked_line["y"])
             self.plotly_fig.add_trace(marked_line)
             self.msg += "    Heck yeah, I drew that line\n"
         elif props["coordinates"] == "axes" and self._processing_legend:
@@ -873,6 +896,8 @@ class PlotlyRenderer(Renderer):
             y_data = line.get_ydata(orig=False)
             x0, x1 = float(x_data[0]), float(x_data[1])
             y0, y1 = float(y_data[0]), float(y_data[1])
+            if self.y_is_mpl_date:
+                y0, y1 = self._convert_y_dates([y0, y1])
             xref = x_domain
             yref = y_axis
         elif isinstance(trans, transforms.BlendedGenericTransform) and (
@@ -911,7 +936,10 @@ class PlotlyRenderer(Renderer):
             if math.isclose(dy, 0.0, abs_tol=1e-12):
                 # Horizontal line: use x domain so it spans the chart, y in data coordinates
                 x0, x1 = 0.0, 1.0
-                y0, y1 = float(y0), float(y1)
+                if self.y_is_mpl_date:
+                    y0, y1 = self._convert_y_dates([y0, y1])
+                else:
+                    y0, y1 = float(y0), float(y1)
                 xref = x_domain
                 yref = y_axis
             elif math.isclose(dx, 0.0, abs_tol=1e-12):
@@ -1087,7 +1115,7 @@ class PlotlyRenderer(Renderer):
                 if closed:
                     sub = sub + [sub[0]]
                 sub_x = self._convert_x_dates([v[0] for v in sub])
-                sub_y = [v[1] for v in sub]
+                sub_y = self._convert_y_dates([v[1] for v in sub])
                 if path_x:
                     path_x.append(None)
                     path_y.append(None)
@@ -1138,7 +1166,7 @@ class PlotlyRenderer(Renderer):
                 x.append(None)
                 y.append(None)
             x.extend(self._convert_x_dates([v[0] for v in sub]))
-            y.extend(v[1] for v in sub)
+            y.extend(self._convert_y_dates([v[1] for v in sub]))
         filled = facecolor != "none"
         self.plotly_fig.add_trace(
             go.Scatter(
@@ -1358,7 +1386,7 @@ class PlotlyRenderer(Renderer):
                 x.append(None)
                 y.append(None)
             x.extend(self._convert_x_dates(sub_x))
-            y.extend(sub_y)
+            y.extend(self._convert_y_dates(sub_y))
         if len(x) < 2:
             self.msg += "    Step path has fewer than 2 points, not drawing\n"
             return
