@@ -6,6 +6,7 @@ A module for converting from mpl language to plotly language.
 """
 
 import math
+import re
 
 import warnings
 import matplotlib.dates
@@ -517,6 +518,19 @@ def prep_ticks(ax, index, ax_type, props):
         axis_dict["ticktext"] = props["axes"][index]["tickformat"]
         axis_dict["tickvals"] = props["axes"][index]["tickvalues"]
     return axis_dict
+
+
+def convert_mathtext_label(text):
+    """Convert a matplotlib mathtext tick label of a power, such as
+    $\\mathdefault{10^{-2}}$, to plotly HTML, such as 10<sup>−2</sup>.
+
+    Labels that are not a mathtext power are returned unchanged.
+    """
+    match = re.fullmatch(r"\$\\mathdefault\{(\w+)\^\{([^{}]+)\}\}\$", text)
+    if match is None:
+        return text
+    base, exponent = match.groups()
+    return "{0}<sup>{1}</sup>".format(base, exponent.replace("-", "\u2212"))
 
 
 def _export_color(color, opacity=None):

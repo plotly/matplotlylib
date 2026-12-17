@@ -1150,6 +1150,55 @@ def test_uneven_custom_date_xtickvals_are_converted():
     )
 
 
+def test_polar_plot_converts():
+    """Polar plots convert to scatterpolar traces on a plotly polar layout,
+    with theta converted from radians to degrees."""
+    t = np.linspace(0, 2 * np.pi, 200)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.plot(t, 1 + 0.5 * np.sin(3 * t))
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    trace = plotly_fig.data[0]
+    assert trace.type == "scatterpolar"
+    assert trace.subplot == "polar"
+    assert np.allclose(trace.theta[0], 0)
+    assert np.allclose(trace.r[0], 1)
+    assert np.allclose(trace.theta[-1], 360)
+    polar = plotly_fig.layout.polar
+    assert polar.angularaxis.direction == "counterclockwise"
+    assert polar.angularaxis.rotation == 0
+    assert polar.angularaxis.ticktext[0] == "0°"
+    assert polar.radialaxis.range == tuple(float(v) for v in ax.get_ylim())
+    assert polar.bgcolor == "#FFFFFF"
+    assert polar.angularaxis.gridcolor == "#B0B0B0"
+    assert polar.radialaxis.gridcolor == "#B0B0B0"
+    assert polar.angularaxis.linecolor == "#000000"
+    assert polar.angularaxis.linewidth == 0.8
+    assert polar.radialaxis.showline is False
+
+
+def test_polar_grid_with_tuple_color():
+    """Polar axes with tuple grid colors convert successfully."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.grid(color=(0.5, 0.5, 0.5))
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.polar.angularaxis.gridcolor == "#7F7F7F"
+    assert plotly_fig.layout.polar.radialaxis.gridcolor == "#7F7F7F"
+
+
+def test_cartesian_grid_with_tuple_color():
+    """Cartesian axes with tuple grid colors convert successfully."""
+    fig, ax = plt.subplots()
+    ax.grid(color=(0.5, 0.5, 0.5))
+    ax.plot([0, 1], [0, 1])
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.xaxis.showgrid is True
+    assert plotly_fig.layout.yaxis.showgrid is True
+
+
 def test_custom_date_xtickvals_given_as_numbers_are_converted():
     """Custom date ticks given as matplotlib date numbers must be converted
     to date strings."""
@@ -1592,3 +1641,289 @@ def test_mixed_style_lines_group_consecutive_matches():
     else:
         # older matplotlib emits one collection per level
         assert dashes == ["5.55px,2.4px"] * 2 + ["solid"] * 2
+
+
+def test_multiple_polar_subplots_domain():
+    """Multiple polar subplots have distinct, non-overlapping domains."""
+    fig, (ax1, ax2) = plt.subplots(1, 2, subplot_kw={"projection": "polar"})
+    ax1.plot([0, 1], [0, 1])
+    ax2.plot([0, 1], [0, 2])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.polar.domain.x is not None
+    assert plotly_fig.layout.polar2.domain.x is not None
+    assert plotly_fig.layout.polar.domain.x[1] <= plotly_fig.layout.polar2.domain.x[0]
+
+
+def test_mixed_cartesian_and_polar_subplots_domain():
+    """Figures with both cartesian and polar subplots assign non-overlapping domains."""
+    fig = plt.figure()
+    ax1 = fig.add_subplot(121)
+    ax2 = fig.add_subplot(122, projection="polar")
+    ax1.plot([0, 1], [0, 1])
+    ax2.plot([0, 1], [0, 2])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.xaxis.domain is not None
+    assert plotly_fig.layout.polar.domain.x is not None
+    assert plotly_fig.layout.xaxis.domain[1] <= plotly_fig.layout.polar.domain.x[0]
+
+
+def _polar_axes(mixed):
+    """Return a figure and its polar axes, after a cartesian line plot if mixed."""
+    if mixed:
+        fig = plt.figure(figsize=(9, 4))
+        fig.add_subplot(1, 2, 1).plot([0, 1], [0, 1])
+        return fig, fig.add_subplot(1, 2, 2, projection="polar")
+    fig = plt.figure()
+    return fig, fig.add_subplot(projection="polar")
+
+
+_SKIPPED_POLAR_ARTISTS = {
+    "bar": (lambda ax: ax.bar([0.5, 1.5], [1, 2], width=0.5), "Bars on polar"),
+    "hist": (lambda ax: ax.hist([0.5, 1.5, 1.6], bins=3), "Bars on polar"),
+    "stairs": (lambda ax: ax.stairs([1, 2], [0, 1, 2]), "Step paths on polar"),
+    "xlabel": (lambda ax: ax.set_xlabel("angle"), "Axis labels on polar"),
+    "ylabel": (lambda ax: ax.set_ylabel("radius"), "Axis labels on polar"),
+}
+
+
+@pytest.mark.parametrize("mixed", [False, True], ids=["polar", "mixed"])
+@pytest.mark.parametrize("name", list(_SKIPPED_POLAR_ARTISTS))
+def test_polar_bars_steps_and_labels_warn_and_are_skipped(name, mixed):
+    """Bars, step paths, and axis labels on polar axes are skipped with a
+    warning; the cartesian subplot of a mixed figure keeps only its own line
+    and has no axis titles."""
+    draw, message = _SKIPPED_POLAR_ARTISTS[name]
+    fig, ax = _polar_axes(mixed)
+    draw(ax)
+
+    with pytest.warns(UserWarning, match=message):
+        plotly_fig = mpl_to_plotly(fig)
+
+    assert [trace.type for trace in plotly_fig.data] == (["scatter"] if mixed else [])
+    assert plotly_fig.layout.xaxis.title.text is None
+    assert plotly_fig.layout.yaxis.title.text is None
+
+
+@pytest.mark.parametrize("mixed", [False, True], ids=["polar", "mixed"])
+def test_polar_data_text_is_a_paper_annotation(mixed):
+    """Text in data coordinates on polar axes is a paper-referenced annotation
+    at its position within the polar subplot domain, to within 0.002 paper
+    units."""
+    fig, ax = _polar_axes(mixed)
+    ax.set_rlim(0, 1)
+    text = ax.text(0.5, 0.5, "polar text")
+    fx, fy = ax.transAxes.inverted().transform(
+        text.get_transform().transform(text.get_position())
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    (annotation,) = plotly_fig.layout.annotations
+    domain = plotly_fig.layout.polar.domain
+    assert (annotation.xref, annotation.yref) == ("paper", "paper")
+    assert annotation.x == pytest.approx(
+        domain.x[0] + fx * (domain.x[1] - domain.x[0]), abs=2e-3
+    )
+    assert annotation.y == pytest.approx(
+        domain.y[0] + fy * (domain.y[1] - domain.y[0]), abs=2e-3
+    )
+
+
+def test_polar_scatter_converts():
+    """Scatter markers on polar axes convert to scatterpolar marker traces."""
+    theta = np.random.rand(50) * 2 * np.pi
+    r = np.random.rand(50)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.scatter(theta, r)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    trace = plotly_fig.data[0]
+    assert trace.type == "scatterpolar"
+    assert trace.mode == "markers"
+    assert np.allclose(trace.theta, np.degrees(theta))
+    assert np.allclose(trace.r, r)
+
+
+def _polar_marker_traces(plotly_fig):
+    return [
+        t for t in plotly_fig.data if t.type == "scatterpolar" and t.mode == "markers"
+    ]
+
+
+def test_polar_scatter_with_line_collection():
+    """Line collections on polar axes leave the scatter as the only marker trace."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.vlines([0.5, 1.0], 0.2, 1.0)
+    ax.scatter([np.pi / 2], [0.5])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    markers = _polar_marker_traces(plotly_fig)
+    assert len(markers) == 1
+    assert np.allclose(markers[0].theta, [90])
+    assert np.allclose(markers[0].r, [0.5])
+
+
+def test_polar_scatter_legend_handle_stays_in_legend():
+    """A polar scatter with a legend converts to one marker trace."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.scatter([np.pi / 2, np.pi], [0.5, 1.0], label="points")
+    ax.legend()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    markers = _polar_marker_traces(plotly_fig)
+    assert len(markers) == 1
+    assert np.allclose(markers[0].theta, [90, 180])
+
+
+def test_polar_scatter_offsets_in_axes_coordinates():
+    """Polar scatter offsets in axes coordinates stay out of the data traces."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.scatter([0.1, 0.9], [0.1, 0.9], transform=ax.transAxes)
+    ax.scatter([np.pi / 2], [0.5])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    markers = _polar_marker_traces(plotly_fig)
+    assert len(markers) == 1
+    assert np.allclose(markers[0].r, [0.5])
+
+
+def test_polar_fill_converts():
+    """Filled polygons on polar axes convert to filled scatterpolar traces
+    with the polygon colors and width, and with the polygon vertices in
+    degrees, ending at the first vertex so the outline is closed."""
+    theta = np.linspace(0, 2 * np.pi, 8, endpoint=False)
+    r = np.arange(1, 9)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.fill(theta, r, facecolor="teal", edgecolor="crimson", alpha=0.5, linewidth=2)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    (trace,) = plotly_fig.data
+    assert trace.type == "scatterpolar"
+    assert trace.subplot == "polar"
+    assert trace.fill == "toself"
+    assert np.allclose(trace.theta, np.degrees(np.append(theta, theta[0])))
+    assert np.allclose(trace.r, np.append(r, r[0]))
+    assert trace.fillcolor == "rgba(0, 128, 128, 0.5)"
+    assert trace.line.color == "rgba(220, 20, 60, 0.5)"
+    assert trace.line.width == 2
+
+
+@pytest.mark.parametrize(
+    "zero_location, direction, thetamin, thetamax, sector",
+    [
+        ("E", 1, 0, 90, (0, 90)),
+        ("E", 1, 45, 180, (45, 180)),
+        ("N", 1, 0, 90, (90, 180)),
+        ("E", -1, 0, 90, (-90, 0)),
+        ("N", -1, 0, 90, (0, 90)),
+        ("W", 1, 30, 300, (-150, 120)),
+        ("S", -1, -45, 45, (-135, -45)),
+    ],
+)
+def test_polar_theta_limits_set_sector(
+    zero_location, direction, thetamin, thetamax, sector
+):
+    """The theta limits of polar axes set the plotly polar sector, in screen
+    degrees counterclockwise from the right after the matplotlib theta zero
+    location and direction, measured from the plotly angular axis rotation,
+    which plotly keeps in [-180, 180)."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.plot(np.radians([thetamin, thetamax]), [1, 2])
+    ax.set_theta_zero_location(zero_location)
+    ax.set_theta_direction(direction)
+    ax.set_thetamin(thetamin)
+    ax.set_thetamax(thetamax)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.polar.sector == pytest.approx(sector)
+
+
+def test_polar_full_circle_keeps_default_sector():
+    """Polar axes spanning the full circle leave the plotly sector unset."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.plot([0, 1], [1, 2])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.polar.sector is None
+
+
+def test_polar_log_rscale_sets_log_radial_axis():
+    """A log radial scale sets a log plotly radial axis with the range in
+    log10 units and the matplotlib tick labels as superscript powers."""
+    theta = np.linspace(0, 2 * np.pi, 50)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.plot(theta, 10 ** np.linspace(-1, 3, 50))
+    ax.set_rscale("log")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    radialaxis = plotly_fig.layout.polar.radialaxis
+    assert radialaxis.type == "log"
+    assert radialaxis.range == pytest.approx(np.log10(ax.get_ylim()))
+    exponents = np.round(np.log10(radialaxis.tickvals)).astype(int)
+    labels = dict(zip(exponents.tolist(), radialaxis.ticktext))
+    assert labels[-1] == "10<sup>−1</sup>"
+    assert labels[0] == "10<sup>0</sup>"
+    assert labels[2] == "10<sup>2</sup>"
+
+
+def test_polar_linear_rscale_keeps_linear_radial_axis():
+    """A linear radial scale keeps the plotly radial axis type and range in
+    data units."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.plot([0, 1], [1, 2])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    radialaxis = plotly_fig.layout.polar.radialaxis
+    assert radialaxis.type is None
+    assert radialaxis.range == pytest.approx(ax.get_ylim())
+
+
+@pytest.mark.parametrize(
+    "scale, rlim, rorigin, hole",
+    [
+        ("linear", (0, 8), -3, 3 / 11),
+        ("linear", (2, 10), 0, 2 / 10),
+        ("log", (1, 100), 0.1, 1 / 3),
+    ],
+)
+def test_polar_rorigin_below_rmin_sets_hole(scale, rlim, rorigin, hole):
+    """A radial origin below the radial minimum sets the plotly polar hole to
+    the fraction of the radius between the origin and the minimum, in the
+    radial scale, and keeps the radial range at the radial limits."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.plot([0, 1], [rlim[0] * 2, rlim[1] / 2])
+    ax.set_rscale(scale)
+    ax.set_rlim(*rlim)
+    ax.set_rorigin(rorigin)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    polar = plotly_fig.layout.polar
+    assert polar.hole == pytest.approx(hole)
+    expected_range = np.log10(rlim) if scale == "log" else rlim
+    assert polar.radialaxis.range == pytest.approx(expected_range)
+
+
+@pytest.mark.parametrize("rmin", [0, 2])
+def test_polar_rorigin_at_rmin_keeps_no_hole(rmin):
+    """Polar axes whose radial origin is the radial minimum have no hole."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.plot([0, 1], [3, 8])
+    ax.set_rmin(rmin)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.polar.hole is None

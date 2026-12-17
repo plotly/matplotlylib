@@ -13,6 +13,7 @@ import warnings
 import matplotlib.patches as mpatches
 from matplotlib import lines as mlines
 from matplotlib import transforms
+import numpy as np
 import plotly.graph_objs as go
 from matplotlylib.mplexporter import Renderer
 from matplotlylib import mpltools
@@ -191,6 +192,9 @@ class PlotlyRenderer(Renderer):
         self.current_bars = []
         self.axis_ct = 0
         self.x_is_mpl_date = False
+        self.current_is_polar = False
+        self.polar_ct = 0
+        self.current_polar_subplot = None
         self.mpl_x_bounds = (0, 1)
         self.mpl_y_bounds = (0, 1)
         self.msg = "Initialized PlotlyRenderer\n"
@@ -204,6 +208,91 @@ class PlotlyRenderer(Renderer):
             formatter = self.current_mpl_ax.get_xaxis().get_major_formatter()
             x = mpltools.mpl_dates_to_datestrings(x, formatter)
         return x
+
+    def _open_polar_axes(self, ax, props):
+        """Create a plotly polar layout object for a matplotlib polar axes.
+
+        matplotlib polar data coordinates are (theta, r) with theta in
+        radians measured from the positive x-axis (east). Plotly angular
+        values are in degrees, with the rotation property setting the
+        position of angular value 0 and direction setting the direction
+        of positive angles, so both are taken from the matplotlib axes
+        to map the two coordinate systems onto each other. Background,
+        grid, and frame colors are taken from the matplotlib axes like
+        they are for cartesian axes. Theta limits that span less than the
+        full circle set the plotly sector, which is in screen degrees
+        counterclockwise from the right. plotly keeps the rotation in
+        [-180, 180) and shows the angular ticks whose values lie in the
+        sector measured from that rotation, so the limits are placed from
+        the rotation in that range. A log radial scale sets a log radial
+        axis, whose range plotly takes in log10 units. A radial origin below
+        the radial minimum sets the hole to the fraction of the radius
+        between the origin and the minimum, measured in the radial scale.
+        """
+        self.polar_ct += 1
+        self.current_polar_subplot = (
+            "polar{0}".format(self.polar_ct) if self.polar_ct > 1 else "polar"
+        )
+        theta_offset = ax.get_theta_offset()
+        theta_direction = ax.get_theta_direction()
+        axes = props.get("axes", [])
+        angular_grid = axes[0].get("grid", {}) if len(axes) > 0 else {}
+        radial_grid = axes[1].get("grid", {}) if len(axes) > 1 else {}
+        frame = props.get("polar_frame")
+        bounds = props["bounds"]
+        domain = dict(
+            x=mpltools.convert_x_domain(bounds, self.mpl_x_bounds),
+            y=mpltools.convert_y_domain(bounds, self.mpl_y_bounds),
+        )
+        rotation = (float(np.degrees(theta_offset)) + 180) % 360 - 180
+        log_radius = ax.get_yscale() == "log"
+        rmin, rmax = ax.get_ylim()
+        origin_t, rmin_t, rmax_t = (
+            ax.yaxis.get_transform()
+            .transform(np.reshape([ax.get_rorigin(), rmin, rmax], (-1, 1)))
+            .ravel()
+        )
+        hole = None
+        if origin_t < rmin_t < rmax_t:
+            hole = float((rmin_t - origin_t) / (rmax_t - origin_t))
+        sector = None
+        thetamin, thetamax = ax.get_thetamin(), ax.get_thetamax()
+        if abs(thetamax - thetamin) < 360:
+            ends = [
+                rotation + theta_direction * theta for theta in (thetamin, thetamax)
+            ]
+            sector = [min(ends), max(ends)]
+        self.plotly_fig["layout"][self.current_polar_subplot] = go.layout.Polar(
+            domain=domain,
+            sector=sector,
+            hole=hole,
+            bgcolor=_export_color(props["axesbg"]),
+            angularaxis=dict(
+                rotation=rotation,
+                direction=("counterclockwise" if theta_direction >= 0 else "clockwise"),
+                tickvals=[float(t) for t in np.degrees(ax.xaxis.get_majorticklocs())],
+                ticktext=[t.get_text() for t in ax.xaxis.get_majorticklabels()],
+                showgrid=angular_grid.get("gridOn", True),
+                gridcolor=_export_color(angular_grid.get("color", "#B0B0B0")),
+                showline=frame["visible"] if frame else True,
+                linecolor=(_export_color(frame["color"]) if frame else "black"),
+                linewidth=frame["linewidth"] if frame else 1,
+            ),
+            radialaxis=dict(
+                type="log" if log_radius else None,
+                range=[
+                    float(np.log10(v)) if log_radius else float(v) for v in (rmin, rmax)
+                ],
+                tickvals=[float(t) for t in ax.yaxis.get_majorticklocs()],
+                ticktext=[
+                    mpltools.convert_mathtext_label(t.get_text())
+                    for t in ax.yaxis.get_majorticklabels()
+                ],
+                showgrid=radial_grid.get("gridOn", True),
+                gridcolor=_export_color(radial_grid.get("color", "#B0B0B0")),
+                showline=False,
+            ),
+        )
 
     def open_figure(self, fig, props):
         """Creates a new figure by beginning to fill out layout dict.
@@ -298,6 +387,11 @@ class PlotlyRenderer(Renderer):
             if c.__class__.__name__ == "BarContainer"
         ]
         self.current_bars = []
+        self.current_is_polar = getattr(ax, "name", None) == "polar"
+        if self.current_is_polar:
+            self.msg += "  Opening polar axes\n"
+            self._open_polar_axes(ax, props)
+            return
         self.axis_ct += 1
         if props.get("patch_visible", True):
             self.plotly_fig["layout"].plot_bgcolor = _export_color(props["axesbg"])
@@ -404,6 +498,7 @@ class PlotlyRenderer(Renderer):
         self.draw_bars(self.current_bars)
         self.msg += "  Closing axes\n"
         self.x_is_mpl_date = False
+        self.current_is_polar = False
 
     def open_legend(self, legend, props):
         """Enable Plotly's native legend when matplotlib legend is detected.
@@ -437,6 +532,10 @@ class PlotlyRenderer(Renderer):
         self._legend_visible = False
 
     def draw_bars(self, bars):
+        if self.current_is_polar and self.bar_containers:
+            self.msg += "    Bars on polar axes, not drawing\n"
+            warnings.warn("Bars on polar axes are not converted. Ignoring.")
+            return
         # sort bars according to bar containers
         mpl_traces = []
         for container in self.bar_containers:
@@ -631,6 +730,41 @@ class PlotlyRenderer(Renderer):
                 )
         if props["coordinates"] == "data":
             label, showlegend = _legend_label(props["label"])
+            if self.current_is_polar:
+                self.plotly_fig.add_trace(
+                    go.Scatterpolar(
+                        mode=mode,
+                        name=label,
+                        theta=np.degrees([xy_pair[0] for xy_pair in props["data"]]),
+                        r=[xy_pair[1] for xy_pair in props["data"]],
+                        subplot=self.current_polar_subplot,
+                        line=(
+                            go.scatterpolar.Line(
+                                color=line.color,
+                                width=line.width,
+                                dash=line.dash,
+                            )
+                            if props["linestyle"]
+                            else None
+                        ),
+                        marker=(
+                            go.scatterpolar.Marker(
+                                opacity=marker.opacity,
+                                color=marker.color,
+                                symbol=marker.symbol,
+                                size=marker.size,
+                                line=dict(
+                                    color=marker.line.color,
+                                    width=marker.line.width,
+                                ),
+                            )
+                            if props["markerstyle"]
+                            else None
+                        ),
+                    )
+                )
+                self.msg += "    Heck yeah, I drew that line on polar axes\n"
+                return
             marked_line = go.Scatter(
                 mode=mode,
                 name=label,
@@ -968,12 +1102,30 @@ class PlotlyRenderer(Renderer):
         linewidths = mpltools.convert_linewidth_array(props["styles"]["linewidth"])
 
         for i, (verts, codes) in enumerate(props["paths"]):
+            facecolor = _per_path(facecolors, i, "rgba(0,0,0,0)")
+            edgecolor = _per_path(edgecolors, i, "rgba(0,0,0,0)")
+            linewidth = _per_path(linewidths, i, 0)
+            if self.current_is_polar:
+                self.plotly_fig.add_trace(
+                    go.Scatterpolar(
+                        theta=np.degrees([v[0] for v in verts]),
+                        r=[v[1] for v in verts],
+                        mode="lines",
+                        line=go.scatterpolar.Line(
+                            color=_export_color(edgecolor), width=linewidth
+                        ),
+                        fill="toself",
+                        fillcolor=_export_color(facecolor),
+                        subplot=self.current_polar_subplot,
+                    )
+                )
+                continue
             self._add_filled_trace(
                 verts,
                 codes,
-                facecolor=_per_path(facecolors, i, "rgba(0,0,0,0)"),
-                edgecolor=_per_path(edgecolors, i, "rgba(0,0,0,0)"),
-                linewidth=_per_path(linewidths, i, 0),
+                facecolor=facecolor,
+                edgecolor=edgecolor,
+                linewidth=linewidth,
             )
 
     def draw_path(self, **props):
@@ -1010,6 +1162,9 @@ class PlotlyRenderer(Renderer):
         elif isinstance(props["mplobj"], mpatches.StepPatch):
             self.msg += "    Drawing a step path\n"
             self._draw_step_path(props)
+        elif self.current_is_polar and props["coordinates"] == "data":
+            self.msg += "    Drawing a path on polar axes\n"
+            self._draw_polar_path(props)
         elif (
             isinstance(props["mplobj"], mpatches.Patch)
             and props["coordinates"] == "data"
@@ -1023,8 +1178,60 @@ class PlotlyRenderer(Renderer):
                 "of a bar chart. Ignoring."
             )
 
+    def _draw_polar_path(self, props):
+        """Draw a path on polar axes, such as a polygon from ax.fill, as a
+        scatterpolar trace with theta in degrees, filled when the path has a
+        face color. Subpaths are separated by gaps in the trace, and closed
+        subpaths end at their first vertex so their outline is closed."""
+        style = props["style"]
+        theta = []
+        r = []
+        start = 0
+        vertices = iter(props["data"])
+        for code in props["pathcodes"]:
+            if code == "Z":
+                theta.append(theta[start])
+                r.append(r[start])
+                continue
+            for _ in range({"C": 3, "S": 2}.get(code, 1)):
+                vertex_theta, vertex_r = next(vertices)
+            if code == "M":
+                if theta:
+                    theta.append(None)
+                    r.append(None)
+                start = len(theta)
+            theta.append(float(np.degrees(vertex_theta)))
+            r.append(float(vertex_r))
+        label = props["mplobj"].get_label()
+        if not label or (isinstance(label, str) and label.startswith("_")):
+            label = None
+            showlegend = False
+        else:
+            showlegend = None
+        self.plotly_fig.add_trace(
+            go.Scatterpolar(
+                theta=theta,
+                r=r,
+                mode="lines",
+                name=label,
+                showlegend=showlegend,
+                subplot=self.current_polar_subplot,
+                line=go.scatterpolar.Line(
+                    color=_export_color(style["edgecolor"]),
+                    width=style["edgewidth"],
+                    dash=mpltools.convert_dash(style["dasharray"]),
+                ),
+                fill="toself" if style["facecolor"] != "none" else None,
+                fillcolor=_export_color(style["facecolor"]),
+            )
+        )
+
     def _draw_step_path(self, props):
         """Draw a matplotlib StepPatch as a step trace."""
+        if self.current_is_polar:
+            self.msg += "    Step path on polar axes, not drawing\n"
+            warnings.warn("Step paths on polar axes are not converted. Ignoring.")
+            return
         if props["coordinates"] != "data":
             self.msg += "    Step path is not in data coordinates, not drawing\n"
             return
@@ -1136,7 +1343,10 @@ class PlotlyRenderer(Renderer):
             align = props["style"]["halign"]  # mpl default
         if "annotations" not in self.plotly_fig["layout"]:
             self.plotly_fig["layout"]["annotations"] = []
-        if props["text_type"] == "xlabel":
+        if self.current_is_polar and props["text_type"] in ("xlabel", "ylabel"):
+            self.msg += "      Axis label on polar axes, not drawing\n"
+            warnings.warn("Axis labels on polar axes are not converted. Ignoring.")
+        elif props["text_type"] == "xlabel":
             self.msg += "      Text object is an xlabel\n"
             self.draw_xlabel(**props)
         elif props["text_type"] == "ylabel":
@@ -1157,8 +1367,8 @@ class PlotlyRenderer(Renderer):
                     "        Skipping legend text annotation (using native legend)\n"
                 )
                 return
-            if props["coordinates"] != "data":
-                self.msg += "        Text object isn't linked to 'data' coordinates\n"
+            if props["coordinates"] != "data" or self.current_is_polar:
+                self.msg += "        Text object isn't on cartesian 'data' axes\n"
                 x_px, y_px = (
                     props["mplobj"].get_transform().transform(props["position"])
                 )
