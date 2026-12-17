@@ -266,15 +266,15 @@ class Exporter(object):
             offset_coords, offsets = "data", collection.get_offsets()
 
         if (
-            ax.name != "polar"
-            and path_coords != "data"
+            path_coords != "data"
             and force_pathtrans is None
             and collection.get_transform().contains_branch(ax.transData)
         ):
-            # _prepare_points applies non-affine axis scales (such as log)
-            # to paths placed by transData and strips transData from the
-            # returned affine transform; use the pre-scale paths and the
-            # original transform so vertices stay in data coordinates.
+            # _prepare_points applies non-affine axis transforms (such as log
+            # scales or polar projections) to paths placed by transData and
+            # strips transData from the returned affine transform; use the
+            # pre-transform paths and the original transform so vertices stay
+            # in data coordinates.
             transform = collection.get_transform()
             path_coords = "data"
             paths = collection.get_paths()

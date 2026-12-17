@@ -776,6 +776,65 @@ def test_contourf_hatches_with_none_entries_and_explicit_colors():
     assert [t.fillpattern.shape for t in filled] == [None, "/", "x", "+", None, "/"]
 
 
+def test_polar_contourf_converts_with_split_subpaths():
+    """Filled contour plots on polar axes convert to filled scatterpolar
+    traces with theta in degrees and None separating disjoint subpaths."""
+    theta = np.linspace(0, 2 * np.pi, 60)
+    r = np.linspace(0, 1, 25)
+    T, R = np.meshgrid(theta, r)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    cs = ax.contourf(T, R, R * np.sin(3 * T), levels=6)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    filled = [
+        t for t in plotly_fig.data if t.type == "scatterpolar" and t.fill == "toself"
+    ]
+    assert len(filled) == len(cs.levels) - 1
+    assert all(t.subplot == "polar" for t in filled)
+    assert all(t.showlegend is False for t in filled)
+    assert any(None in t.theta for t in filled)
+    for t in filled:
+        assert [v is None for v in t.theta] == [v is None for v in t.r]
+    all_theta = [v for t in filled for v in t.theta if v is not None]
+    all_r = [v for t in filled for v in t.r if v is not None]
+    assert min(all_theta) == pytest.approx(0.0, abs=1e-6)
+    assert max(all_theta) == pytest.approx(360.0, abs=1e-6)
+    assert min(all_r) == pytest.approx(0.0, abs=1e-6)
+    assert max(all_r) == pytest.approx(1.0, abs=1e-6)
+
+
+def test_polar_filled_path_collection_compound_path():
+    """Compound filled path collections on polar axes separate disjoint
+    subpaths with None and close Z subpaths at their start vertex."""
+    from matplotlib.collections import PatchCollection
+    from matplotlib.patches import PathPatch
+    from matplotlib.path import Path
+
+    p1 = Path(
+        [(0, 0.5), (np.pi / 2, 0.5), (np.pi / 2, 1.0), (0, 0)],
+        [Path.MOVETO, Path.LINETO, Path.LINETO, Path.CLOSEPOLY],
+    )
+    p2 = Path(
+        [(np.pi, 0.5), (3 * np.pi / 2, 0.5), (3 * np.pi / 2, 1.0), (0, 0)],
+        [Path.MOVETO, Path.LINETO, Path.LINETO, Path.CLOSEPOLY],
+    )
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.add_collection(
+        PatchCollection([PathPatch(Path.make_compound_path(p1, p2))], facecolor="teal")
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    (trace,) = [t for t in plotly_fig.data if t.type == "scatterpolar"]
+    assert trace.fill == "toself"
+    split = list(trace.theta).index(None)
+    assert list(trace.theta[:split]) == pytest.approx([0.0, 90.0, 90.0, 0.0])
+    assert list(trace.r[:split]) == pytest.approx([0.5, 0.5, 1.0, 0.5])
+    assert list(trace.theta[split + 1 :]) == pytest.approx([180.0, 270.0, 270.0, 180.0])
+    assert list(trace.r[split + 1 :]) == pytest.approx([0.5, 0.5, 1.0, 0.5])
+
+
 def test_filled_path_collection_curve_codes():
     """Filled paths with Bezier curve codes export every vertex of each
     subpath, so the curved outline spans its full extent and the following

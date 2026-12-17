@@ -1034,6 +1034,25 @@ class PlotlyRenderer(Renderer):
         def flush():
             if current_style is not None and grouped_x:
                 ec, lw, d = current_style
+                if self.current_is_polar:
+                    self.plotly_fig.add_trace(
+                        go.Scatterpolar(
+                            theta=[
+                                None if v is None else float(np.degrees(v))
+                                for v in grouped_x
+                            ],
+                            r=grouped_y,
+                            mode="lines",
+                            showlegend=False,
+                            line=go.scatterpolar.Line(
+                                color=_export_color(ec),
+                                width=lw,
+                                dash=d,
+                            ),
+                            subplot=self.current_polar_subplot,
+                        )
+                    )
+                    return
                 self.plotly_fig.add_trace(
                     go.Scatter(
                         x=grouped_x,
@@ -1157,12 +1176,20 @@ class PlotlyRenderer(Renderer):
             linewidth = _per_path(linewidths, i, 0)
             trace_showlegend = showlegend if i == 0 else False
             if self.current_is_polar:
+                theta = []
+                r = []
+                for sub in _close_subpaths(verts, codes):
+                    if theta:
+                        theta.append(None)
+                        r.append(None)
+                    theta.extend(float(np.degrees(v[0])) for v in sub)
+                    r.extend(float(v[1]) for v in sub)
                 self.plotly_fig.add_trace(
                     go.Scatterpolar(
                         name=label,
                         showlegend=trace_showlegend,
-                        theta=np.degrees([v[0] for v in verts]),
-                        r=[v[1] for v in verts],
+                        theta=theta,
+                        r=r,
                         mode="lines",
                         line=go.scatterpolar.Line(
                             color=_export_color(edgecolor), width=linewidth
