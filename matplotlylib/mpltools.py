@@ -415,6 +415,8 @@ def make_bar(**props):
         "facecolor": props["style"]["facecolor"],
         "edgewidth": props["style"]["edgewidth"],
         "dasharray": props["style"]["dasharray"],
+        "hatch": props["style"].get("hatch"),
+        "hatchcolor": props["style"].get("hatchcolor"),
         "zorder": props["style"]["zorder"],
     }
 
@@ -680,6 +682,36 @@ SYMBOL_MAP = {
     "*": "star",
     "D": "diamond",
     "d": "diamond",
+    "_": "line-ew",
+    "|": "line-ns",
 }
+
+HATCH_MAP = {
+    "/": "/",
+    "\\": "\\",
+    "x": "x",
+    "-": "-",
+    "|": "|",
+    "+": "+",
+    ".": ".",
+    "o": ".",
+    "O": ".",
+}
+
+
+def convert_hatch(mpl_hatch):
+    """Convert a matplotlib hatch string to a plotly marker pattern shape."""
+    if not mpl_hatch:
+        return ""
+    hatch = str(mpl_hatch)
+    if "/" in hatch and "\\" in hatch:
+        return "x"
+    if "-" in hatch and "|" in hatch:
+        return "+"
+    for ch in hatch:
+        if ch in HATCH_MAP:
+            return HATCH_MAP[ch]
+    return ""
+
 
 VA_MAP = {"center": "middle", "baseline": "bottom", "top": "top"}

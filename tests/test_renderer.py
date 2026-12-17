@@ -1671,6 +1671,390 @@ def test_mixed_cartesian_and_polar_subplots_domain():
     assert plotly_fig.layout.xaxis.domain[1] <= plotly_fig.layout.polar.domain.x[0]
 
 
+def test_polar_bar_converts():
+    """Bars on polar axes convert to barpolar traces with theta in degrees."""
+    theta = np.linspace(0, 2 * np.pi, 8, endpoint=False)
+    heights = np.random.rand(8)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(theta, heights, width=0.6)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    trace = plotly_fig.data[0]
+    assert trace.type == "barpolar"
+    assert trace.subplot == "polar"
+    assert np.allclose(trace.theta[0], 0)
+    assert np.allclose(trace.theta[1], 45)
+    assert np.allclose(trace.r, heights)
+    assert np.allclose(trace.width, np.degrees(0.6))
+
+
+def test_polar_bar_per_bar_widths_and_bottoms():
+    """Polar bars export the width and bottom of every bar."""
+    theta = np.linspace(0, 2 * np.pi, 4, endpoint=False)
+    heights = np.array([3.0, -2.0, 4.0, 1.0])
+    widths = np.array([0.2, 0.4, 0.6, 0.8])
+    bottoms = np.array([0.0, 5.0, 1.0, 2.0])
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(theta, heights, width=widths, bottom=bottoms)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    trace = plotly_fig.data[0]
+    assert np.allclose(trace.theta, np.degrees(theta))
+    assert np.allclose(trace.width, np.degrees(widths))
+    assert np.allclose(trace.base, np.minimum(bottoms, bottoms + heights))
+    assert np.allclose(trace.r, np.abs(heights))
+
+
+def test_polar_stacked_bars_keep_bottoms():
+    """Stacked polar bars start where matplotlib draws them."""
+    theta = np.linspace(0, 2 * np.pi, 3, endpoint=False)
+    lower = np.array([3.0, 5.0, 2.0])
+    upper = np.array([1.0, 2.0, 3.0])
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(theta, lower, width=0.8)
+    ax.bar(theta, upper, width=0.8, bottom=lower)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert np.allclose(plotly_fig.data[0].base, 0)
+    assert np.allclose(plotly_fig.data[1].base, lower)
+    assert np.allclose(plotly_fig.data[1].r, upper)
+
+
+def test_polar_bar_per_bar_face_and_edge_colors():
+    """Polar bars export the face and edge color of every bar."""
+    theta = np.linspace(0, 2 * np.pi, 3, endpoint=False)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(
+        theta,
+        [1, 2, 3],
+        width=0.5,
+        color=["red", "green", "blue"],
+        edgecolor=["black", "none", (0, 0, 1, 0.5)],
+        linewidth=2,
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    marker = plotly_fig.data[0].marker
+    assert marker.color == ("#FF0000", "#008000", "#0000FF")
+    assert marker.line.color == ("#000000", "rgba(0,0,0,0)", "rgba(0, 0, 255, 0.5)")
+    assert marker.line.width == (2, 2, 2)
+
+
+def test_polar_bar_alpha_rides_in_colors():
+    """Polar bars with alpha export the alpha in the face and edge colors."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar([0, 1], [1, 2], width=0.5, color="red", edgecolor="black", alpha=0.4)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    trace = plotly_fig.data[0]
+    assert trace.opacity is None
+    assert trace.marker.color == ("rgba(255, 0, 0, 0.4)",) * 2
+    assert trace.marker.line.color == ("rgba(0, 0, 0, 0.4)",) * 2
+
+
+def test_polar_bar_label_used_in_legend():
+    """Labeled polar bar series export their names and show in the legend."""
+    theta = np.linspace(0, 2 * np.pi, 4, endpoint=False)
+    lower = np.array([3.0, 5.0, 2.0, 4.0])
+    upper = np.array([1.0, 2.0, 1.0, 3.0])
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(theta, lower, width=0.5, label="0-5 m/s")
+    ax.bar(theta, upper, bottom=lower, width=0.5, label="5-10 m/s")
+    ax.legend()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.showlegend is True
+    assert [t.name for t in plotly_fig.data] == ["0-5 m/s", "5-10 m/s"]
+    assert all(t.showlegend is not False for t in plotly_fig.data)
+
+
+def test_polar_bar_without_label_hidden_from_legend():
+    """Unlabeled and underscore-labeled polar bars stay out of the legend."""
+    theta = np.linspace(0, 2 * np.pi, 4, endpoint=False)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(theta, [1, 2, 3, 4], width=0.5)
+    ax.bar(theta, [0.5, 0.5, 0.5, 0.5], width=0.5, label="_hidden")
+    ax.plot(theta, [2, 2, 2, 2], label="Threshold")
+    ax.legend()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.showlegend is True
+    bar_traces = [t for t in plotly_fig.data if t.type == "barpolar"]
+    assert len(bar_traces) == 2
+    assert all(t.name is None for t in bar_traces)
+    assert all(t.showlegend is False for t in bar_traces)
+
+
+def test_polar_hist_label_used_in_legend():
+    """Labeled polar histograms export their names from the first bar patch."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.hist(
+        [np.linspace(0, np.pi, 12), np.linspace(np.pi, 2 * np.pi, 12)],
+        bins=6,
+        label=["Group A", "Group B"],
+    )
+    ax.legend()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.showlegend is True
+    assert [t.name for t in plotly_fig.data] == ["Group A", "Group B"]
+    assert all(t.showlegend is not False for t in plotly_fig.data)
+
+
+def test_polar_bar_skips_hidden_bars():
+    """Hidden bars in a polar bar chart are omitted from the barpolar trace."""
+    theta = np.linspace(0, 2 * np.pi, 4, endpoint=False)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    bars = ax.bar(
+        theta,
+        [2, 5, 3, 4],
+        width=0.6,
+        color=["red", "green", "blue", "orange"],
+    )
+    bars[1].set_visible(False)
+    bars[3].set_visible(False)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 1
+    trace = plotly_fig.data[0]
+    assert np.allclose(trace.theta, [0, 180])
+    assert np.allclose(trace.r, [2, 3])
+    assert trace.marker.color == ("#FF0000", "#0000FF")
+
+
+def test_polar_bar_all_hidden_skips_trace():
+    """A polar bar chart whose bars are all hidden emits no trace."""
+    theta = np.linspace(0, 2 * np.pi, 4, endpoint=False)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(theta, [1, 2, 3, 4], width=0.5, visible=False)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 0
+
+
+def test_polar_bar_inverted_log_radial_axis_clamps_zero_base():
+    """On an inverted log radial axis, non-positive bar bases clamp to the
+    smaller radial limit so bars grow inward from the outer rim."""
+    theta = np.linspace(0, 2 * np.pi, 5, endpoint=False)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(theta, [0.5, 1, 10, 100, 1000], width=0.5, log=True)
+    ax.set_rlim(1000, 1)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    radialaxis = plotly_fig.layout.polar.radialaxis
+    assert radialaxis.type == "log"
+    assert radialaxis.range == pytest.approx([3.0, 0.0])
+    trace = plotly_fig.data[0]
+    assert np.allclose(trace.base, [1.0, 1.0, 1.0, 1.0, 1.0])
+    assert np.allclose(trace.r, [0.0, 0.0, 9.0, 99.0, 999.0])
+
+
+def test_polar_bar_log_radial_axis_clamps_zero_base_to_rmin():
+    """On a log radial axis, non-positive bar bases clamp to the lower limit
+    while preserving the outer radius of each bar."""
+    theta = np.linspace(0, 2 * np.pi, 3, endpoint=False)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(theta, [1, 10, 100], width=0.5, log=True)
+    ax.set_rlim(0.5, 100)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    trace = plotly_fig.data[0]
+    assert np.allclose(trace.base, [0.5, 0.5, 0.5])
+    assert np.allclose(np.array(trace.base) + np.array(trace.r), [1.0, 10.0, 100.0])
+
+
+def test_polar_bar_log_radial_axis_keeps_positive_bottoms():
+    """On a log radial axis, explicit positive bottoms are preserved."""
+    theta = np.linspace(0, 2 * np.pi, 3, endpoint=False)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(theta, [9, 90, 900], bottom=[1, 10, 100], width=0.5, log=True)
+    ax.set_rlim(1000, 1)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    trace = plotly_fig.data[0]
+    assert np.allclose(trace.base, [1.0, 10.0, 100.0])
+    assert np.allclose(trace.r, [9.0, 90.0, 900.0])
+
+
+def test_polar_bar_yerr_exports_stems():
+    """Radial error bars on polar bars export as a scatterpolar line trace."""
+    theta = np.array([0.0, np.pi / 2, np.pi])
+    heights = np.array([2.0, 3.0, 4.0])
+    yerr = np.array([0.4, 0.5, 0.6])
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(
+        theta,
+        heights,
+        width=0.5,
+        yerr=yerr,
+        ecolor="crimson",
+        error_kw={"elinewidth": 2.5},
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    line_traces = [
+        t for t in plotly_fig.data if t.type == "scatterpolar" and t.mode == "lines"
+    ]
+    assert len(line_traces) == 1
+    stems = line_traces[0]
+    assert stems.subplot == "polar"
+    assert stems.showlegend is False
+    assert stems.line.color == "rgba(220,20,60,1.0)"
+    assert stems.line.width == 2.5
+    assert [v is None for v in stems.theta] == [
+        False,
+        False,
+        True,
+        False,
+        False,
+        True,
+        False,
+        False,
+    ]
+    assert np.allclose(
+        [v for v in stems.theta if v is not None], [0, 0, 90, 90, 180, 180]
+    )
+    assert np.allclose(
+        [v for v in stems.r if v is not None], [1.6, 2.4, 2.5, 3.5, 3.4, 4.6]
+    )
+
+
+def test_polar_bar_yerr_caps_export_as_rotated_line_markers():
+    """Error bar caps on polar bars export as rotated line-ew markers, not circles."""
+    theta = np.array([0.0, np.pi / 3, np.pi / 2])
+    heights = np.array([2.0, 3.0, 4.0])
+    yerr = np.array([0.4, 0.5, 0.6])
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(
+        theta,
+        heights,
+        width=0.5,
+        yerr=yerr,
+        capsize=5,
+        ecolor="black",
+        error_kw={"capthick": 2.0},
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    stems = [
+        t for t in plotly_fig.data if t.type == "scatterpolar" and t.mode == "lines"
+    ]
+    caps = [
+        t for t in plotly_fig.data if t.type == "scatterpolar" and t.mode == "markers"
+    ]
+    assert len(stems) == 1
+    assert len(caps) == 6
+    for cap in caps:
+        assert cap.showlegend is False
+        assert cap.marker.symbol == "line-ew"
+        assert cap.marker.line.color == "#000000"
+        assert cap.marker.line.width == 2.0
+    # Caps are perpendicular to radial stems: 0° -> 90°, 60° -> 30°, 90° -> 0° (mod 180°)
+    angles_by_theta = {
+        round(float(cap.theta[0])): ((cap.marker.angle or 0.0) % 180.0) for cap in caps
+    }
+    assert angles_by_theta[0] == pytest.approx(90.0)
+    assert angles_by_theta[60] == pytest.approx(30.0)
+    assert angles_by_theta[90] == pytest.approx(0.0)
+
+
+def test_polar_bar_yerr_caps_respect_theta_direction_and_offset():
+    """Error bar cap rotations follow polar theta_zero_location and direction."""
+    theta = np.array([0.0, np.pi / 3, np.pi / 2])
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.set_theta_zero_location("N")
+    ax.set_theta_direction(-1)
+    ax.bar(theta, [2.0, 3.0, 4.0], width=0.5, yerr=0.5, capsize=5)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    caps = [
+        t for t in plotly_fig.data if t.type == "scatterpolar" and t.mode == "markers"
+    ]
+    assert len(caps) == 6
+    assert all(cap.marker.symbol == "line-ew" for cap in caps)
+    # CW from North: 0° (N) -> horizontal (0°), 60° -> 60° CW, 90° (E) -> vertical (90°)
+    angles_by_theta = {
+        round(float(cap.theta[0])): ((cap.marker.angle or 0.0) % 180.0) for cap in caps
+    }
+    assert angles_by_theta[0] == pytest.approx(0.0)
+    assert angles_by_theta[60] == pytest.approx(60.0)
+    assert angles_by_theta[90] == pytest.approx(90.0)
+
+
+def test_polar_bar_hatch_exports_pattern():
+    """Hatched polar bars export per-bar pattern shapes, fill colors, and hatch colors."""
+    theta = np.linspace(0, 2 * np.pi, 4, endpoint=False)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(
+        theta,
+        [3, 5, 4, 2],
+        width=0.7,
+        color=["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728"],
+        edgecolor="black",
+        linewidth=1.5,
+        hatch=["/", "x", ".", "+"],
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    marker = plotly_fig.data[0].marker
+    assert marker.color is None
+    assert marker.pattern.shape == ("/", "x", ".", "+")
+    assert marker.pattern.fillmode == "overlay"
+    assert marker.pattern.bgcolor == ("#1F77B4", "#FF7F0E", "#2CA02C", "#D62728")
+    assert marker.pattern.fgcolor == ("#000000",) * 4
+    assert marker.pattern.fgopacity == 1
+
+
+def test_polar_bar_mixed_and_combined_hatches():
+    """Repeated, combined, and mixed hatched/unhatched polar bars convert cleanly."""
+    theta = np.linspace(0, 2 * np.pi, 4, endpoint=False)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(
+        theta,
+        [1, 2, 3, 4],
+        width=0.5,
+        color="skyblue",
+        edgecolor="crimson",
+        hatch=["//", None, "/\\", "-|"],
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    marker = plotly_fig.data[0].marker
+    assert marker.color == "#87CEEB"
+    assert marker.pattern.shape == ("/", "", "x", "+")
+    assert marker.pattern.fillmode == "overlay"
+    assert marker.pattern.fgcolor == ("#DC143C",) * 4
+    assert marker.pattern.fgopacity == 1
+
+
+def test_polar_bar_without_hatch_leaves_pattern_unset():
+    """Polar bars without hatch patterns leave marker.pattern unset."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar([0, np.pi / 2], [1, 2], width=0.5)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.data[0].marker.pattern.shape is None
+
+
 def _polar_axes(mixed):
     """Return a figure and its polar axes, after a cartesian line plot if mixed."""
     if mixed:
@@ -1682,8 +2066,6 @@ def _polar_axes(mixed):
 
 
 _SKIPPED_POLAR_ARTISTS = {
-    "bar": (lambda ax: ax.bar([0.5, 1.5], [1, 2], width=0.5), "Bars on polar"),
-    "hist": (lambda ax: ax.hist([0.5, 1.5, 1.6], bins=3), "Bars on polar"),
     "stairs": (lambda ax: ax.stairs([1, 2], [0, 1, 2]), "Step paths on polar"),
     "xlabel": (lambda ax: ax.set_xlabel("angle"), "Axis labels on polar"),
     "ylabel": (lambda ax: ax.set_ylabel("radius"), "Axis labels on polar"),
@@ -1692,10 +2074,10 @@ _SKIPPED_POLAR_ARTISTS = {
 
 @pytest.mark.parametrize("mixed", [False, True], ids=["polar", "mixed"])
 @pytest.mark.parametrize("name", list(_SKIPPED_POLAR_ARTISTS))
-def test_polar_bars_steps_and_labels_warn_and_are_skipped(name, mixed):
-    """Bars, step paths, and axis labels on polar axes are skipped with a
-    warning; the cartesian subplot of a mixed figure keeps only its own line
-    and has no axis titles."""
+def test_polar_steps_and_labels_warn_and_are_skipped(name, mixed):
+    """Step paths and axis labels on polar axes are skipped with a warning;
+    the cartesian subplot of a mixed figure keeps only its own line and has
+    no axis titles."""
     draw, message = _SKIPPED_POLAR_ARTISTS[name]
     fig, ax = _polar_axes(mixed)
     draw(ax)

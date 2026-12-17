@@ -140,6 +140,13 @@ def get_path_style(path, fill=True):
         style["facecolor"] = "none"
     style["edgewidth"] = path.get_linewidth()
     style["dasharray"] = get_dasharray(path)
+    style["hatch"] = path.get_hatch()
+    hatchcolor = (
+        path.get_hatchcolor()
+        if hasattr(path, "get_hatchcolor")
+        else (path.get_edgecolor() if path.get_edgecolor()[3] > 0 else "black")
+    )
+    style["hatchcolor"] = export_color(hatchcolor)
     style["zorder"] = path.get_zorder()
     return style
 
@@ -156,6 +163,25 @@ def get_line_style(line):
     style["zorder"] = line.get_zorder()
     style["drawstyle"] = line.get_drawstyle()
     return style
+
+
+def _get_marker_angle(line, base_markerstyle):
+    """Return the clockwise rotation in degrees of a line's marker relative
+    to its unrotated MarkerStyle, or None when unrotated."""
+    markerstyle = getattr(line, "_marker", None)
+    if markerstyle is None:
+        return None
+    m = markerstyle.get_transform().get_matrix()[:2, :2]
+    m0 = base_markerstyle.get_transform().get_matrix()[:2, :2]
+    try:
+        rel = m @ np.linalg.inv(m0)
+    except np.linalg.LinAlgError:
+        return None
+    angle_ccw = float(np.degrees(np.arctan2(rel[1, 0], rel[0, 0])))
+    angle_cw = (-angle_ccw + 180.0) % 360.0 - 180.0
+    if abs(angle_cw) < 1e-9:
+        return None
+    return angle_cw
 
 
 def get_marker_style(line):
@@ -177,6 +203,7 @@ def get_marker_style(line):
     )
     style["markerpath"] = SVG_path(markerstyle.get_path(), markertransform)
     style["markersize"] = markersize
+    style["angle"] = _get_marker_angle(line, markerstyle)
     style["zorder"] = line.get_zorder()
     return style
 

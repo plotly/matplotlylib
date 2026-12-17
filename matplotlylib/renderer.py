@@ -532,24 +532,23 @@ class PlotlyRenderer(Renderer):
         self._legend_visible = False
 
     def draw_bars(self, bars):
-        if self.current_is_polar and self.bar_containers:
-            self.msg += "    Bars on polar axes, not drawing\n"
-            warnings.warn("Bars on polar axes are not converted. Ignoring.")
-            return
         # sort bars according to bar containers
         mpl_traces = []
         for container in self.bar_containers:
             mpl_traces.append(
-                [
-                    bar_props
-                    for bar_props in self.current_bars
-                    if bar_props["mplobj"] in container
-                ]
+                (
+                    container,
+                    [
+                        bar_props
+                        for bar_props in self.current_bars
+                        if bar_props["mplobj"] in container
+                    ],
+                )
             )
-        for trace in mpl_traces:
-            self.draw_bar(trace)
+        for container, trace in mpl_traces:
+            self.draw_bar(trace, label=container.get_label())
 
-    def draw_bar(self, coll):
+    def draw_bar(self, coll, label=None):
         """Draw a collection of similar patches as a bar chart.
 
         After bars are sorted, an appropriate data dictionary must be created
@@ -563,6 +562,68 @@ class PlotlyRenderer(Renderer):
         """
         tol = 1e-10
         trace = [mpltools.make_bar(**bar_props) for bar_props in coll]
+        if self.current_is_polar:
+            self.msg += "    Attempting to draw a polar bar chart\n"
+            visible = [b for b in trace if b["bar"].get_visible()]
+            if not visible:
+                self.msg += "    Polar bars are hidden, not drawing\n"
+                return
+            name, showlegend = _legend_label(label)
+            if name is None:
+                for bar_props in coll:
+                    name, showlegend = _legend_label(bar_props["mplobj"].get_label())
+                    if name is not None:
+                        break
+            if self.current_mpl_ax.get_yscale() == "log":
+                r_low = float(min(self.current_mpl_ax.get_ylim()))
+                base = [r_low if b["y0"] <= 0 else b["y0"] for b in visible]
+                r = [max(b["y1"] - y0, 0.0) for b, y0 in zip(visible, base)]
+            else:
+                base = [b["y0"] for b in visible]
+                r = [b["y1"] - b["y0"] for b in visible]
+            facecolors = [_export_color(b["facecolor"]) for b in visible]
+            shapes = [mpltools.convert_hatch(b.get("hatch")) for b in visible]
+            if any(shapes):
+                pattern = go.barpolar.marker.Pattern(
+                    shape=shapes,
+                    fillmode="overlay",
+                    bgcolor=facecolors,
+                    fgcolor=[_export_color(b.get("hatchcolor")) for b in visible],
+                    fgopacity=1,
+                )
+                # Plotly.js overrides pattern fgcolor with contrast(bgcolor)
+                # when marker.color is an array. Omit marker.color when every
+                # bar uses pattern.bgcolor, or collapse to a scalar when all
+                # bars share one face color, so per-bar fgcolor is respected.
+                if all(shapes):
+                    marker_color = None
+                elif len(set(facecolors)) == 1:
+                    marker_color = facecolors[0]
+                else:
+                    marker_color = facecolors
+            else:
+                pattern = None
+                marker_color = facecolors
+            bar = go.Barpolar(
+                theta=[np.degrees(b["x0"] + (b["x1"] - b["x0"]) / 2) for b in visible],
+                r=r,
+                base=base,
+                width=[np.degrees(b["x1"] - b["x0"]) for b in visible],
+                name=name,
+                showlegend=showlegend,
+                subplot=self.current_polar_subplot,
+                marker=go.barpolar.Marker(
+                    color=marker_color,
+                    pattern=pattern,
+                    line=dict(
+                        color=[_export_color(b["edgecolor"]) for b in visible],
+                        width=[b["edgewidth"] for b in visible],
+                    ),
+                ),
+            )
+            self.plotly_fig.add_trace(bar)
+            self.msg += "    Heck yeah, I drew that polar bar chart\n"
+            return
         widths = [bar_props["x1"] - bar_props["x0"] for bar_props in trace]
         heights = [bar_props["y1"] - bar_props["y0"] for bar_props in trace]
         vertical = abs(sum(widths[0] - widths[iii] for iii in range(len(widths)))) < tol
@@ -711,6 +772,7 @@ class PlotlyRenderer(Renderer):
                     opacity=props["markerstyle"]["alpha"],
                     color=_export_color(props["markerstyle"]["facecolor"]),
                     symbol=mpltools.convert_symbol(props["markerstyle"]["marker"]),
+                    angle=props["markerstyle"].get("angle"),
                     size=props["markerstyle"]["markersize"],
                     line=dict(
                         color=_export_color(props["markerstyle"]["edgecolor"]),
@@ -735,6 +797,7 @@ class PlotlyRenderer(Renderer):
                     go.Scatterpolar(
                         mode=mode,
                         name=label,
+                        showlegend=showlegend,
                         theta=np.degrees([xy_pair[0] for xy_pair in props["data"]]),
                         r=[xy_pair[1] for xy_pair in props["data"]],
                         subplot=self.current_polar_subplot,
@@ -752,6 +815,7 @@ class PlotlyRenderer(Renderer):
                                 opacity=marker.opacity,
                                 color=marker.color,
                                 symbol=marker.symbol,
+                                angle=marker.angle,
                                 size=marker.size,
                                 line=dict(
                                     color=marker.line.color,
@@ -996,21 +1060,40 @@ class PlotlyRenderer(Renderer):
         def flush():
             if current_style is not None and grouped_x:
                 ec, lw, d = current_style
-                self.plotly_fig.add_trace(
-                    go.Scatter(
-                        x=grouped_x,
-                        y=grouped_y,
-                        mode="lines",
-                        showlegend=False,
-                        line=go.scatter.Line(
-                            color=_export_color(ec),
-                            width=lw,
-                            dash=d,
-                        ),
-                        xaxis="x{0}".format(self.axis_ct),
-                        yaxis="y{0}".format(self.axis_ct),
+                if self.current_is_polar:
+                    self.plotly_fig.add_trace(
+                        go.Scatterpolar(
+                            theta=[
+                                None if v is None else float(np.degrees(v))
+                                for v in grouped_x
+                            ],
+                            r=grouped_y,
+                            mode="lines",
+                            showlegend=False,
+                            line=go.scatterpolar.Line(
+                                color=_export_color(ec),
+                                width=lw,
+                                dash=d,
+                            ),
+                            subplot=self.current_polar_subplot,
+                        )
                     )
-                )
+                else:
+                    self.plotly_fig.add_trace(
+                        go.Scatter(
+                            x=grouped_x,
+                            y=grouped_y,
+                            mode="lines",
+                            showlegend=False,
+                            line=go.scatter.Line(
+                                color=_export_color(ec),
+                                width=lw,
+                                dash=d,
+                            ),
+                            xaxis="x{0}".format(self.axis_ct),
+                            yaxis="y{0}".format(self.axis_ct),
+                        )
+                    )
 
         for i, (verts, codes) in enumerate(props["paths"]):
             # a path may contain several disjoint lines (e.g. contour lines
