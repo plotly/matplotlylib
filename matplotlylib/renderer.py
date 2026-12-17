@@ -1163,6 +1163,7 @@ class PlotlyRenderer(Renderer):
         facecolors = mpltools.convert_rgba_array(props["styles"]["facecolor"])
         edgecolors = mpltools.convert_rgba_array(props["styles"]["edgecolor"])
         linewidths = mpltools.convert_linewidth_array(props["styles"]["linewidth"])
+        linestyles = props["styles"].get("linestyle")
         hatches = props["styles"].get("hatch")
         hatchcolors = mpltools.convert_rgba_array(props["styles"].get("hatchcolor", ()))
         mplobj = props.get("mplobj")
@@ -1174,6 +1175,7 @@ class PlotlyRenderer(Renderer):
             facecolor = _per_path(facecolors, i, "rgba(0,0,0,0)")
             edgecolor = _per_path(edgecolors, i, "rgba(0,0,0,0)")
             linewidth = _per_path(linewidths, i, 0)
+            dash = _convert_collection_dash(_per_path(linestyles, i, None))
             trace_showlegend = showlegend if i == 0 else False
             if self.current_is_polar:
                 theta = []
@@ -1192,7 +1194,7 @@ class PlotlyRenderer(Renderer):
                         r=r,
                         mode="lines",
                         line=go.scatterpolar.Line(
-                            color=_export_color(edgecolor), width=linewidth
+                            color=_export_color(edgecolor), width=linewidth, dash=dash
                         ),
                         fill="toself",
                         fillcolor=_export_color(facecolor),
@@ -1218,6 +1220,7 @@ class PlotlyRenderer(Renderer):
                 facecolor=facecolor,
                 edgecolor=edgecolor,
                 linewidth=linewidth,
+                dash=dash,
                 name=label,
                 showlegend=trace_showlegend,
                 fillpattern=fillpattern,

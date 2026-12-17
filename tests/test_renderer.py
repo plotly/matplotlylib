@@ -835,6 +835,48 @@ def test_polar_filled_path_collection_compound_path():
     assert list(trace.r[split + 1 :]) == pytest.approx([0.5, 0.5, 1.0, 0.5])
 
 
+def test_filled_path_collection_exports_edge_linestyle():
+    """Filled path collections export per-path edge dash styles."""
+    from matplotlib.collections import PatchCollection
+    from matplotlib.patches import Rectangle
+
+    fig, ax = plt.subplots()
+    pc = PatchCollection(
+        [Rectangle((0, 0), 1, 1), Rectangle((2, 0), 1, 1)],
+        facecolor="lightblue",
+        edgecolor="crimson",
+        linewidth=2,
+        linestyle=["--", ":"],
+    )
+    ax.add_collection(pc)
+    ax.set_xlim(-1, 4)
+    ax.set_ylim(-1, 2)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert [t.line.dash for t in plotly_fig.data] == ["7.4px,3.2px", "2px,3.3px"]
+
+
+def test_polar_filled_path_collection_exports_edge_linestyle():
+    """Filled path collections on polar axes export edge dash styles."""
+    from matplotlib.collections import PatchCollection
+    from matplotlib.patches import Rectangle
+
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    pc = PatchCollection(
+        [Rectangle((0, 0.2), np.pi / 2, 0.6)],
+        facecolor="teal",
+        edgecolor="black",
+        linewidth=2,
+        linestyle="--",
+    )
+    ax.add_collection(pc)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.data[0].line.dash == "7.4px,3.2px"
+
+
 def test_filled_path_collection_curve_codes():
     """Filled paths with Bezier curve codes export every vertex of each
     subpath, so the curved outline spans its full extent and the following
