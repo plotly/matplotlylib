@@ -606,6 +606,83 @@ def test_line_plot_date_yaxis():
     ]
 
 
+def test_data_text_on_date_xaxis():
+    """Data-coordinate text inside a date x-axis exports a date-string x."""
+    dates = [
+        datetime.datetime(2023, 1, 1) + datetime.timedelta(days=i) for i in range(5)
+    ]
+    fig, ax = plt.subplots()
+    ax.plot(dates, range(5))
+    ax.text(dates[2], 2, "midpoint")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    (annotation,) = plotly_fig.layout.annotations
+    assert annotation.text == "midpoint"
+    assert annotation.xref == "x"
+    assert annotation.yref == "y"
+    assert annotation.x == "2023-01-03 00:00:00"
+    assert annotation.y == pytest.approx(2.0)
+
+
+def test_data_text_on_date_yaxis():
+    """Data-coordinate text inside a date y-axis exports a date-string y."""
+    dates = [
+        datetime.datetime(2023, 1, 1) + datetime.timedelta(days=i) for i in range(5)
+    ]
+    fig, ax = plt.subplots()
+    ax.plot(range(5), dates)
+    ax.text(2, dates[2], "midpoint")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    (annotation,) = plotly_fig.layout.annotations
+    assert annotation.text == "midpoint"
+    assert annotation.xref == "x"
+    assert annotation.yref == "y"
+    assert annotation.x == pytest.approx(2.0)
+    assert annotation.y == "2023-01-03 00:00:00"
+
+
+def test_contour_clabel_on_date_yaxis():
+    """Contour labels (clabel) on a date y-axis convert without crashing and
+    export date-string y coordinates."""
+    dates = [
+        datetime.datetime(2023, 1, 1) + datetime.timedelta(days=i) for i in range(20)
+    ]
+    v = np.linspace(-2, 2, 20)
+    X, Y = np.meshgrid(v, v)
+    Z = np.sin(X) * np.cos(Y)
+    fig, ax = plt.subplots()
+    ax.contourf(v, dates, Z, levels=5)
+    cs = ax.contour(v, dates, Z, levels=5, colors="k")
+    ax.clabel(cs)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    annotations = plotly_fig.layout.annotations
+    assert len(annotations) > 0
+    assert all(a.yref == "y" and isinstance(a.y, str) for a in annotations)
+
+
+def test_outside_data_text_on_date_yaxis_uses_paper_ref():
+    """Data-coordinate text outside a date y-axis range falls back to paper
+    coordinates without crashing."""
+    dates = [
+        datetime.datetime(2023, 1, 1) + datetime.timedelta(days=i) for i in range(5)
+    ]
+    fig, ax = plt.subplots()
+    ax.plot(range(5), dates)
+    ax.text(2, datetime.datetime(2023, 1, 10), "outside")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    (annotation,) = plotly_fig.layout.annotations
+    assert annotation.text == "outside"
+    assert annotation.xref == "paper"
+    assert annotation.yref == "paper"
+
+
 @pytest.mark.parametrize(
     "xscale, yscale",
     [

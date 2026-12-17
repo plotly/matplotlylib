@@ -1510,13 +1510,13 @@ class PlotlyRenderer(Renderer):
             else:
                 self.msg += "        Text object is linked to 'data' coordinates\n"
                 x, y = props["position"]
-                axis_ct = self.axis_ct
-                xaxis = self.plotly_fig["layout"]["xaxis{0}".format(axis_ct)]
-                yaxis = self.plotly_fig["layout"]["yaxis{0}".format(axis_ct)]
-                if (
-                    xaxis["range"][0] < x < xaxis["range"][1]
-                    and yaxis["range"][0] < y < yaxis["range"][1]
-                ):
+                xlim = self.current_mpl_ax.get_xlim()
+                ylim = self.current_mpl_ax.get_ylim()
+                if min(xlim) < x < max(xlim) and min(ylim) < y < max(ylim):
+                    if self.x_is_mpl_date:
+                        x = self._convert_x_dates([x])[0]
+                    if self.y_is_mpl_date:
+                        y = self._convert_y_dates([y])[0]
                     xref = "x{0}".format(self.axis_ct)
                     yref = "y{0}".format(self.axis_ct)
                 else:

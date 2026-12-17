@@ -213,7 +213,7 @@ class Exporter(object):
         content = text.get_text()
         if content:
             transform = text.get_transform()
-            position = text.get_position()
+            position = text.get_unitless_position()
             coords, position = self.process_transform(
                 transform, ax, position, force_trans=force_trans
             )
