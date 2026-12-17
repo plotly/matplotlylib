@@ -1342,8 +1342,8 @@ class PlotlyRenderer(Renderer):
     def _draw_trisurf3d(self, props):
         """Draw a 3D triangular surface (e.g. plot_trisurf) as a mesh3d trace."""
         mplobj = props["mplobj"]
-        faces = getattr(mplobj, "_faces", None)
-        if faces is None or len(faces) == 0 or faces.shape[1] != 3:
+        faces, invalid = _poly3d_faces(mplobj)
+        if faces is None or len(faces) == 0 or faces.shape[1] != 3 or invalid.any():
             return False
 
         T = len(faces)
@@ -1353,7 +1353,7 @@ class PlotlyRenderer(Renderer):
         k = np.arange(2, 3 * T, 3)
 
         # _facecolor3d holds the (possibly shaded or colormapped) face colors
-        # with their alpha in the same order as _faces; get_facecolors()
+        # with their alpha in the order of the faces; get_facecolors()
         # returns them depth-sorted
         fc = getattr(mplobj, "_facecolor3d", [])
 
