@@ -625,6 +625,57 @@ def test_contourf_bands_date_xaxis_log_yaxis():
     assert max(all_y) == pytest.approx(100.0)
 
 
+@pytest.mark.parametrize("orientation", ["vertical", "horizontal"])
+def test_contourf_with_colorbar(orientation):
+    """Contourf plots with a vertical or horizontal colorbar convert without
+    failing on the colorbar's function axis scale, exporting both the contourf
+    bands and the colorbar bands with matching colors and axis metadata."""
+    x = np.linspace(-2, 2, 30)
+    X, Y = np.meshgrid(x, x)
+    Z = np.sin(3 * np.sqrt(X**2 + Y**2))
+    fig, ax = plt.subplots()
+    cs = ax.contourf(X, Y, Z, levels=5)
+    fig.colorbar(cs, ax=ax, orientation=orientation, label="Amplitude")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    main_bands = [t for t in plotly_fig.data if t.xaxis == "x" and t.fill == "toself"]
+    cb_bands = [t for t in plotly_fig.data if t.xaxis == "x2" and t.fill == "toself"]
+    assert len(main_bands) == len(cs.levels) - 1
+    assert len(cb_bands) == len(cs.levels) - 1
+    assert [t.fillcolor for t in cb_bands] == [t.fillcolor for t in main_bands]
+
+    cb_axis = (
+        plotly_fig.layout.yaxis2
+        if orientation == "vertical"
+        else plotly_fig.layout.xaxis2
+    )
+    assert cb_axis.type == "linear"
+    assert list(cb_axis.range) == pytest.approx([cs.levels[0], cs.levels[-1]])
+    assert cb_axis.title.text == "Amplitude"
+
+
+def test_contourf_with_nonuniform_levels_colorbar():
+    """Contourf plots with non-uniform levels and a colorbar export the
+    colorbar bands and explicit level tick values."""
+    x = np.linspace(-2, 2, 30)
+    X, Y = np.meshgrid(x, x)
+    Z = np.sin(3 * np.sqrt(X**2 + Y**2))
+    levels = [-1.0, -0.2, 0.0, 0.2, 1.0]
+    fig, ax = plt.subplots()
+    cs = ax.contourf(X, Y, Z, levels=levels)
+    fig.colorbar(cs, ax=ax)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    main_bands = [t for t in plotly_fig.data if t.xaxis == "x" and t.fill == "toself"]
+    cb_bands = [t for t in plotly_fig.data if t.xaxis == "x2" and t.fill == "toself"]
+    assert len(cb_bands) == len(main_bands) == len(levels) - 1
+    assert [t.fillcolor for t in cb_bands] == [t.fillcolor for t in main_bands]
+    assert plotly_fig.layout.yaxis2.type == "linear"
+    assert list(plotly_fig.layout.yaxis2.tickvals) == pytest.approx(levels)
+
+
 def test_filled_path_collection_curve_codes():
     """Filled paths with Bezier curve codes export every vertex of each
     subpath, so the curved outline spans its full extent and the following

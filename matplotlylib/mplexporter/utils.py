@@ -352,7 +352,7 @@ def get_axes_properties(ax):
         else:
             scale = axis.get_scale()
 
-        if scale not in ["date", "linear", "log"]:
+        if scale not in ["date", "linear", "log", "function"]:
             raise ValueError("Unknown axis scale: {0}".format(axis.get_scale()))
 
         props[axname + "scale"] = scale

@@ -438,7 +438,7 @@ def prep_ticks(ax, index, ax_type, props):
         return dict()  # whoops!
 
     scale = props["axes"][index]["scale"]
-    if scale == "linear":
+    if scale in ("linear", "function"):
         # get tick location information
         try:
             tickvalues = props["axes"][index]["tickvalues"]
@@ -559,8 +559,10 @@ def _export_color(color, opacity=None):
 
 
 def prep_xy_axis(ax, props, x_bounds, y_bounds):
+    x_scale = props["axes"][0]["scale"]
+    y_scale = props["axes"][1]["scale"]
     xaxis = dict(
-        type=props["axes"][0]["scale"],
+        type="linear" if x_scale == "function" else x_scale,
         range=list(props["xlim"]),
         showgrid=props["axes"][0]["grid"]["gridOn"],
         domain=convert_x_domain(props["bounds"], x_bounds),
@@ -572,7 +574,7 @@ def prep_xy_axis(ax, props, x_bounds, y_bounds):
     )
     xaxis.update(prep_ticks(ax, 0, "x", props))
     yaxis = dict(
-        type=props["axes"][1]["scale"],
+        type="linear" if y_scale == "function" else y_scale,
         range=list(props["ylim"]),
         showgrid=props["axes"][1]["grid"]["gridOn"],
         domain=convert_y_domain(props["bounds"], y_bounds),
