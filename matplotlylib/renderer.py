@@ -1007,8 +1007,9 @@ class PlotlyRenderer(Renderer):
             yref += " domain"
         style = props["style"]
         fillcolor = _export_color(style["facecolor"])
-        edgecolor = _export_color(style["edgecolor"])
-        linewidth = style["edgewidth"] if style["edgecolor"] != "none" else 0
+        has_edge = style["edgecolor"] != "none" and style["dasharray"] is not None
+        edgecolor = _export_color(style["edgecolor"]) if has_edge else "rgba(0,0,0,0)"
+        linewidth = style["edgewidth"] if has_edge else 0
         label = props["mplobj"].get_label()
         if not label or (isinstance(label, str) and label.startswith("_")):
             label = None

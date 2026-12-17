@@ -2125,3 +2125,19 @@ def test_hidden_spans_are_skipped():
     (shape,) = plotly_fig.layout.shapes
     assert shape.name == "visible span"
     assert shape.fillcolor == "#008000"
+
+
+@pytest.mark.parametrize("linestyle", ["none", "None", "", " "])
+def test_span_with_none_linestyle_hides_border(linestyle):
+    """A span with a 'none' linestyle exports without a visible border."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    ax.axhspan(
+        2, 4, facecolor="orange", edgecolor="red", linewidth=3, linestyle=linestyle
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    (shape,) = plotly_fig.layout.shapes
+    assert shape.fillcolor == "#FFA500"
+    assert shape.line.width == 0
