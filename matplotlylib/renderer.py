@@ -982,6 +982,9 @@ class PlotlyRenderer(Renderer):
         Sides given in axes fractions (e.g. axhspan xmin/xmax) map onto the
         axis domain, so they stay fixed to the axes on pan/zoom; sides given
         in data coordinates map onto the data axis."""
+        if not props["mplobj"].get_visible():
+            self.msg += "    Span is hidden, not drawing\n"
+            return
         ax = self.current_mpl_ax
         px_points = self._to_display_points(props["data"], props["coordinates"])
         blended = _find_blended_transform(props["mplobj"].get_transform())

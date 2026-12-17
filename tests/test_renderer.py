@@ -2108,3 +2108,20 @@ def test_spans_convert_on_unit_axis_limits(xlim, ylim):
     assert vspan.xref == "x"
     assert vspan.yref == "y domain"
     assert np.allclose([vspan.x0, vspan.x1, vspan.y0, vspan.y1], [0.6, 0.8, 0.15, 0.85])
+
+
+def test_hidden_spans_are_skipped():
+    """Spans hidden with visible=False or set_visible(False) are not exported."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    ax.axhspan(2, 4, color="orange", visible=False, label="hidden hspan")
+    hidden_vspan = ax.axvspan(1, 3, color="red", label="hidden vspan")
+    hidden_vspan.set_visible(False)
+    ax.axvspan(6, 8, color="green", label="visible span")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.shapes) == 1
+    (shape,) = plotly_fig.layout.shapes
+    assert shape.name == "visible span"
+    assert shape.fillcolor == "#008000"
