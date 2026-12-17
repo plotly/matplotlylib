@@ -2210,3 +2210,17 @@ def test_quiver_colormapped_arrows_keep_their_colors():
             # the field rotates counterclockwise: u follows -y and v follows x
             assert np.sign(u) == np.sign(-ty)
             assert np.sign(v) == np.sign(tx)
+
+
+@pytest.mark.parametrize("mixed", [False, True], ids=["polar", "mixed"])
+def test_quiver_on_polar_axes_warns_and_is_skipped(mixed):
+    """Quiver plots on polar axes are skipped with a warning, and in a mixed
+    figure do not leak onto a cartesian subplot."""
+    fig, ax = _polar_axes(mixed)
+    theta = np.linspace(0, 2 * np.pi, 8, endpoint=False)
+    ax.quiver(theta, np.ones_like(theta), np.cos(theta), np.sin(theta))
+
+    with pytest.warns(UserWarning, match="Quiver plots on polar"):
+        plotly_fig = mpl_to_plotly(fig)
+
+    assert [trace.type for trace in plotly_fig.data] == (["scatter"] if mixed else [])

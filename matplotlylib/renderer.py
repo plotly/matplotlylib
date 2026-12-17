@@ -1112,6 +1112,10 @@ class PlotlyRenderer(Renderer):
         axes). Each arrow is anchored at its tail in data coordinates, with
         u/v reaching its tip in axis units: data units on linear axes,
         decades on log axes and milliseconds on date axes."""
+        if self.current_is_polar:
+            self.msg += "    Quiver on polar axes, not drawing\n"
+            warnings.warn("Quiver plots on polar axes are not converted. Ignoring.")
+            return
         ax = self.current_mpl_ax
         pivot_trans = {
             "data": ax.transData,
