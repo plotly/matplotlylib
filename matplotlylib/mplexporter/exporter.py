@@ -316,11 +316,30 @@ class Exporter(object):
             # matplotlib 1.4: path transforms are already numpy arrays.
             pass
 
+        if collection.get_array() is not None:
+            # ContourSet.draw() renders hatched bands one at a time via
+            # _cm_set, leaving _facecolors stuck on the last band's single
+            # color after _A is restored; re-sync mapped colors before reading.
+            collection.update_scalarmappable()
+
+        hatches = getattr(collection, "hatches", None)
+        if hatches is None or all(h is None for h in hatches):
+            hatch = collection.get_hatch()
+        else:
+            hatch = list(hatches)
+        hatchcolor = (
+            collection.get_hatchcolor()
+            if hasattr(collection, "get_hatchcolor")
+            else collection.get_edgecolors()
+        )
+
         styles = {
             "linewidth": collection.get_linewidths(),
             "facecolor": collection.get_facecolors(),
             "edgecolor": collection.get_edgecolors(),
             "linestyle": collection.get_linestyle(),
+            "hatch": hatch,
+            "hatchcolor": hatchcolor,
             "alpha": collection._alpha,
             "zorder": collection.get_zorder(),
         }

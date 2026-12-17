@@ -719,6 +719,63 @@ def test_filled_path_collection_preserves_label_once():
     assert all(t.showlegend is False for t in unlabeled)
 
 
+def test_contourf_hatches_keep_band_colors_and_patterns():
+    """Hatched contourf bands keep their distinct colormap colors (instead of
+    collapsing to the last band's color) and export their hatch patterns."""
+    x = np.linspace(-2, 2, 20)
+    X, Y = np.meshgrid(x, x)
+    Z = np.sin(X) * np.cos(Y)
+
+    fig_ref, ax_ref = plt.subplots()
+    ax_ref.contourf(X, Y, Z, levels=4)
+    ref_colors = [t.fillcolor for t in mpl_to_plotly(fig_ref).data]
+
+    hatches = ["/", "\\", "|", "-"]
+    fig, ax = plt.subplots()
+    ax.contourf(X, Y, Z, levels=4, hatches=hatches)
+    plotly_fig = mpl_to_plotly(fig)
+
+    filled = [t for t in plotly_fig.data if t.fill == "toself"]
+    assert [t.fillcolor for t in filled] == ref_colors
+    assert len(set(t.fillcolor for t in filled)) == len(ref_colors)
+    assert [t.fillpattern.shape for t in filled] == [
+        hatches[i % len(hatches)] for i in range(len(filled))
+    ]
+    for t in filled:
+        assert t.fillpattern.bgcolor == t.fillcolor
+        assert t.fillpattern.fgcolor == "rgba(0,0,0,1.0)"
+
+
+def test_contourf_hatches_with_none_entries_and_explicit_colors():
+    """Hatched contourf with explicit colors and None/repeated hatch entries
+    preserves every band color and leaves unhatched bands without a pattern."""
+    x = np.linspace(-2, 2, 20)
+    X, Y = np.meshgrid(x, x)
+    Z = np.sin(X) * np.cos(Y)
+
+    fig, ax = plt.subplots()
+    ax.contourf(
+        X,
+        Y,
+        Z,
+        levels=4,
+        colors=["red", "green", "blue", "yellow"],
+        hatches=[None, "/", "xx", "+"],
+    )
+    plotly_fig = mpl_to_plotly(fig)
+
+    filled = [t for t in plotly_fig.data if t.fill == "toself"]
+    assert [t.fillcolor for t in filled] == [
+        "rgba(255,0,0,1.0)",
+        "rgba(0,128,0,1.0)",
+        "rgba(0,0,255,1.0)",
+        "rgba(255,255,0,1.0)",
+        "rgba(255,0,0,1.0)",
+        "rgba(0,128,0,1.0)",
+    ]
+    assert [t.fillpattern.shape for t in filled] == [None, "/", "x", "+", None, "/"]
+
+
 def test_filled_path_collection_curve_codes():
     """Filled paths with Bezier curve codes export every vertex of each
     subpath, so the curved outline spans its full extent and the following

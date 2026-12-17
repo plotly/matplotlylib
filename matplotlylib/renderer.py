@@ -157,6 +157,35 @@ def _convert_collection_dash(linestyle):
     return ",".join("{0:g}px".format(d) for d in dashes)
 
 
+_HATCH_MAP = {
+    "/": "/",
+    "\\": "\\",
+    "|": "|",
+    "-": "-",
+    "+": "+",
+    "x": "x",
+    "X": "x",
+    ".": ".",
+    "o": ".",
+    "O": ".",
+    "*": "x",
+}
+
+
+def _convert_hatch(hatch):
+    """Convert a matplotlib hatch string to a plotly fillpattern shape."""
+    if not hatch:
+        return None
+    if "/" in hatch and "\\" in hatch:
+        return "x"
+    if "-" in hatch and "|" in hatch:
+        return "+"
+    for ch in hatch:
+        if ch in _HATCH_MAP:
+            return _HATCH_MAP[ch]
+    return None
+
+
 class PlotlyRenderer(Renderer):
     """A renderer class inheriting from base for rendering mpl plots in plotly.
 
@@ -1072,6 +1101,7 @@ class PlotlyRenderer(Renderer):
         dash=None,
         name=None,
         showlegend=None,
+        fillpattern=None,
     ):
         """Add a scatter trace outlining a path on the current axes.
 
@@ -1099,6 +1129,7 @@ class PlotlyRenderer(Renderer):
                 ),
                 fill="toself" if filled else None,
                 fillcolor=_export_color(facecolor) if filled else None,
+                fillpattern=fillpattern if filled else None,
                 xaxis="x{0}".format(self.axis_ct),
                 yaxis="y{0}".format(self.axis_ct),
             )
@@ -1113,6 +1144,8 @@ class PlotlyRenderer(Renderer):
         facecolors = mpltools.convert_rgba_array(props["styles"]["facecolor"])
         edgecolors = mpltools.convert_rgba_array(props["styles"]["edgecolor"])
         linewidths = mpltools.convert_linewidth_array(props["styles"]["linewidth"])
+        hatches = props["styles"].get("hatch")
+        hatchcolors = mpltools.convert_rgba_array(props["styles"].get("hatchcolor", ()))
         mplobj = props.get("mplobj")
         label, showlegend = _legend_label(
             mplobj.get_label() if mplobj is not None else None
@@ -1140,6 +1173,18 @@ class PlotlyRenderer(Renderer):
                     )
                 )
                 continue
+            shape = _convert_hatch(_per_path(hatches, i, None))
+            fillpattern = None
+            if shape is not None:
+                hatchcolor = _per_path(hatchcolors, i, "rgba(0,0,0,1.0)")
+                if hatchcolor == "rgba(0,0,0,0)":
+                    hatchcolor = "rgba(0,0,0,1.0)"
+                fillpattern = go.scatter.Fillpattern(
+                    shape=shape,
+                    fgcolor=_export_color(hatchcolor),
+                    bgcolor=_export_color(facecolor),
+                    fillmode="replace",
+                )
             self._add_filled_trace(
                 verts,
                 codes,
@@ -1148,6 +1193,7 @@ class PlotlyRenderer(Renderer):
                 linewidth=linewidth,
                 name=label,
                 showlegend=trace_showlegend,
+                fillpattern=fillpattern,
             )
 
     def draw_path(self, **props):
