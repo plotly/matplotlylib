@@ -676,6 +676,49 @@ def test_contourf_with_nonuniform_levels_colorbar():
     assert list(plotly_fig.layout.yaxis2.tickvals) == pytest.approx(levels)
 
 
+def test_contourf_bands_not_in_legend():
+    """Unlabeled contourf bands have showlegend=False so they do not appear
+    as auto-named 'trace N' entries when a figure has a legend."""
+    x = np.linspace(-2, 2, 30)
+    X, Y = np.meshgrid(x, x)
+    Z = np.sin(X) * np.cos(Y)
+    fig, ax = plt.subplots()
+    ax.contourf(X, Y, Z, levels=5)
+    ax.plot([-2, 2], [-2, 2], color="red", label="threshold")
+    ax.legend()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.showlegend is True
+    filled = [t for t in plotly_fig.data if t.fill == "toself"]
+    assert len(filled) > 0
+    assert all(t.name is None and t.showlegend is False for t in filled)
+    lines = [t for t in plotly_fig.data if t.fill is None]
+    assert len(lines) == 1
+    assert lines[0].name == "threshold"
+    assert lines[0].showlegend is not False
+
+
+def test_filled_path_collection_preserves_label_once():
+    """A labeled filled path collection keeps its label and produces a single
+    legend entry even across multiple paths, while unlabeled ones stay hidden."""
+    x = np.linspace(0, 4 * np.pi, 100)
+    fig, ax = plt.subplots()
+    ax.fill_between(x, np.sin(x), 0, where=np.sin(x) > 0, label="positive")
+    ax.fill_between(x, np.sin(x), 0, where=np.sin(x) < 0)
+    ax.legend()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.showlegend is True
+    labeled = [t for t in plotly_fig.data if t.name == "positive"]
+    unlabeled = [t for t in plotly_fig.data if t.name is None]
+    assert len(labeled) == 2
+    assert sum(t.showlegend is not False for t in labeled) == 1
+    assert len(unlabeled) == 2
+    assert all(t.showlegend is False for t in unlabeled)
+
+
 def test_filled_path_collection_curve_codes():
     """Filled paths with Bezier curve codes export every vertex of each
     subpath, so the curved outline spans its full extent and the following

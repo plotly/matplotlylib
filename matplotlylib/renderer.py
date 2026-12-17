@@ -1113,14 +1113,21 @@ class PlotlyRenderer(Renderer):
         facecolors = mpltools.convert_rgba_array(props["styles"]["facecolor"])
         edgecolors = mpltools.convert_rgba_array(props["styles"]["edgecolor"])
         linewidths = mpltools.convert_linewidth_array(props["styles"]["linewidth"])
+        mplobj = props.get("mplobj")
+        label, showlegend = _legend_label(
+            mplobj.get_label() if mplobj is not None else None
+        )
 
         for i, (verts, codes) in enumerate(props["paths"]):
             facecolor = _per_path(facecolors, i, "rgba(0,0,0,0)")
             edgecolor = _per_path(edgecolors, i, "rgba(0,0,0,0)")
             linewidth = _per_path(linewidths, i, 0)
+            trace_showlegend = showlegend if i == 0 else False
             if self.current_is_polar:
                 self.plotly_fig.add_trace(
                     go.Scatterpolar(
+                        name=label,
+                        showlegend=trace_showlegend,
                         theta=np.degrees([v[0] for v in verts]),
                         r=[v[1] for v in verts],
                         mode="lines",
@@ -1139,6 +1146,8 @@ class PlotlyRenderer(Renderer):
                 facecolor=facecolor,
                 edgecolor=edgecolor,
                 linewidth=linewidth,
+                name=label,
+                showlegend=trace_showlegend,
             )
 
     def draw_path(self, **props):
