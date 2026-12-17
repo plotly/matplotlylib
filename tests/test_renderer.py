@@ -877,6 +877,34 @@ def test_polar_filled_path_collection_exports_edge_linestyle():
     assert plotly_fig.data[0].line.dash == "7.4px,3.2px"
 
 
+def test_hidden_path_collections_are_skipped():
+    """Path collections with visible=False (such as hidden contourf, contour,
+    or scatter collections) are not exported as traces."""
+    from matplotlib.collections import PatchCollection
+    from matplotlib.patches import Rectangle
+
+    x = np.linspace(-2, 2, 20)
+    X, Y = np.meshgrid(x, x)
+    Z = np.sin(X) * np.cos(Y)
+
+    fig, ax = plt.subplots()
+    cs_fill = ax.contourf(X, Y, Z, levels=4)
+    cs_fill.set_visible(False)
+    cs_lines = ax.contour(X, Y, Z, levels=4)
+    cs_lines.set_visible(False)
+    sc = ax.scatter([0, 1], [0, 1])
+    sc.set_visible(False)
+    ax.add_collection(
+        PatchCollection([Rectangle((-1, -1), 1, 1)], facecolor="lightblue")
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 1
+    assert plotly_fig.data[0].fill == "toself"
+    assert plotly_fig.data[0].fillcolor == "rgba(173,216,230,1.0)"
+
+
 def test_filled_path_collection_curve_codes():
     """Filled paths with Bezier curve codes export every vertex of each
     subpath, so the curved outline spans its full extent and the following

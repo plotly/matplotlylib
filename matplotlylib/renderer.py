@@ -992,6 +992,10 @@ class PlotlyRenderer(Renderer):
 
         """
         self.msg += "    Attempting to draw a path collection\n"
+        mplobj = props.get("mplobj")
+        if mplobj is not None and not mplobj.get_visible():
+            self.msg += "    Path collection is hidden, not drawing\n"
+            return
         if props["offset_coordinates"] == "data":
             markerstyle = mpltools.get_markerstyle_from_collection(props)
             scatter_props = {
