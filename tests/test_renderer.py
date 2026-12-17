@@ -2192,3 +2192,59 @@ def test_labeled_span_legend_emits_no_path_warning(recwarn):
     assert len(plotly_fig.layout.shapes) == 2
     path_warnings = [w for w in recwarn if "path object" in str(w.message)]
     assert path_warnings == []
+
+
+def test_clipped_spans_clamp_axes_fractions_to_domain():
+    """By default (clip_on=True), out-of-bounds axes-fraction extents are
+    clamped to [0, 1] so shapes do not overflow outside the axes domain."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    ax.axhspan(2, 4, xmin=-0.3, xmax=1.4, color="orange")
+    ax.axhspan(5, 6, xmin=-0.2, xmax=0.5, color="red")
+    ax.axvspan(6, 8, ymin=-0.2, ymax=1.3, color="green")
+    ax.axvspan(1, 3, ymin=0.4, ymax=1.5, color="blue")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    h1, h2, v1, v2 = plotly_fig.layout.shapes
+    assert h1.xref == "x domain"
+    assert np.allclose([h1.x0, h1.x1, h1.y0, h1.y1], [0.0, 1.0, 2.0, 4.0])
+    assert h2.xref == "x domain"
+    assert np.allclose([h2.x0, h2.x1, h2.y0, h2.y1], [0.0, 0.5, 5.0, 6.0])
+    assert v1.yref == "y domain"
+    assert np.allclose([v1.x0, v1.x1, v1.y0, v1.y1], [6.0, 8.0, 0.0, 1.0])
+    assert v2.yref == "y domain"
+    assert np.allclose([v2.x0, v2.x1, v2.y0, v2.y1], [1.0, 3.0, 0.4, 1.0])
+
+
+def test_spans_clipped_entirely_outside_axes_are_skipped(recwarn):
+    """Clipped spans whose axes-fraction range lies completely outside [0, 1]
+    are not exported and emit no path warnings."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    ax.axhspan(2, 4, xmin=1.2, xmax=1.5, color="orange", label="right")
+    ax.axhspan(5, 6, xmin=-0.5, xmax=0.0, color="red", label="left")
+    ax.axvspan(6, 8, ymin=-0.5, ymax=-0.1, color="green", label="below")
+    ax.axvspan(1, 3, ymin=1.0, ymax=1.5, color="blue", label="above")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.shapes) == 0
+    path_warnings = [w for w in recwarn if "path object" in str(w.message)]
+    assert path_warnings == []
+
+
+def test_unclipped_spans_preserve_out_of_bounds_axes_fractions():
+    """Spans with clip_on=False keep their out-of-bounds axes-fraction extents."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    ax.axhspan(2, 4, xmin=-0.3, xmax=1.4, color="orange", clip_on=False)
+    ax.axvspan(6, 8, ymin=-0.2, ymax=1.3, color="green", clip_on=False)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    hspan, vspan = plotly_fig.layout.shapes
+    assert hspan.xref == "x domain"
+    assert np.allclose([hspan.x0, hspan.x1], [-0.3, 1.4])
+    assert vspan.yref == "y domain"
+    assert np.allclose([vspan.y0, vspan.y1], [-0.2, 1.3])
