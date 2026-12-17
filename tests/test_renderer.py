@@ -1809,6 +1809,39 @@ def test_polar_hist_label_used_in_legend():
     assert all(t.showlegend is not False for t in plotly_fig.data)
 
 
+def test_polar_bar_skips_hidden_bars():
+    """Hidden bars in a polar bar chart are omitted from the barpolar trace."""
+    theta = np.linspace(0, 2 * np.pi, 4, endpoint=False)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    bars = ax.bar(
+        theta,
+        [2, 5, 3, 4],
+        width=0.6,
+        color=["red", "green", "blue", "orange"],
+    )
+    bars[1].set_visible(False)
+    bars[3].set_visible(False)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 1
+    trace = plotly_fig.data[0]
+    assert np.allclose(trace.theta, [0, 180])
+    assert np.allclose(trace.r, [2, 3])
+    assert trace.marker.color == ("#FF0000", "#0000FF")
+
+
+def test_polar_bar_all_hidden_skips_trace():
+    """A polar bar chart whose bars are all hidden emits no trace."""
+    theta = np.linspace(0, 2 * np.pi, 4, endpoint=False)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(theta, [1, 2, 3, 4], width=0.5, visible=False)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 0
+
+
 def _polar_axes(mixed):
     """Return a figure and its polar axes, after a cartesian line plot if mixed."""
     if mixed:

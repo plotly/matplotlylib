@@ -564,6 +564,10 @@ class PlotlyRenderer(Renderer):
         trace = [mpltools.make_bar(**bar_props) for bar_props in coll]
         if self.current_is_polar:
             self.msg += "    Attempting to draw a polar bar chart\n"
+            visible = [b for b in trace if b["bar"].get_visible()]
+            if not visible:
+                self.msg += "    Polar bars are hidden, not drawing\n"
+                return
             name, showlegend = _legend_label(label)
             if name is None:
                 for bar_props in coll:
@@ -571,18 +575,18 @@ class PlotlyRenderer(Renderer):
                     if name is not None:
                         break
             bar = go.Barpolar(
-                theta=[np.degrees(b["x0"] + (b["x1"] - b["x0"]) / 2) for b in trace],
-                r=[b["y1"] - b["y0"] for b in trace],
-                base=[b["y0"] for b in trace],
-                width=[np.degrees(b["x1"] - b["x0"]) for b in trace],
+                theta=[np.degrees(b["x0"] + (b["x1"] - b["x0"]) / 2) for b in visible],
+                r=[b["y1"] - b["y0"] for b in visible],
+                base=[b["y0"] for b in visible],
+                width=[np.degrees(b["x1"] - b["x0"]) for b in visible],
                 name=name,
                 showlegend=showlegend,
                 subplot=self.current_polar_subplot,
                 marker=go.barpolar.Marker(
-                    color=[_export_color(b["facecolor"]) for b in trace],
+                    color=[_export_color(b["facecolor"]) for b in visible],
                     line=dict(
-                        color=[_export_color(b["edgecolor"]) for b in trace],
-                        width=[b["edgewidth"] for b in trace],
+                        color=[_export_color(b["edgecolor"]) for b in visible],
+                        width=[b["edgewidth"] for b in visible],
                     ),
                 ),
             )
