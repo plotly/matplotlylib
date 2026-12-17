@@ -2141,3 +2141,39 @@ def test_span_with_none_linestyle_hides_border(linestyle):
     (shape,) = plotly_fig.layout.shapes
     assert shape.fillcolor == "#FFA500"
     assert shape.line.width == 0
+
+
+@pytest.mark.parametrize(
+    "make_transform",
+    [
+        lambda fig, ax: transforms.blended_transform_factory(
+            fig.transFigure, ax.transData
+        ),
+        lambda fig, ax: transforms.blended_transform_factory(
+            fig.transFigure, ax.transAxes
+        ),
+        lambda fig, ax: transforms.blended_transform_factory(
+            ax.transAxes, fig.transFigure
+        ),
+    ],
+    ids=["figure_data", "figure_axes", "axes_figure"],
+)
+def test_non_axes_data_blended_rectangles_warn_and_do_not_convert(make_transform):
+    """Rectangles in blended transforms that do not pair ax.transAxes with
+    ax.transData warn and are not converted to span shapes."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    ax.add_patch(
+        mpatches.Rectangle(
+            (0.05, 0.2),
+            0.35,
+            0.4,
+            transform=make_transform(fig, ax),
+            color="purple",
+        )
+    )
+
+    with pytest.warns(UserWarning, match="path object"):
+        plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.shapes) == 0

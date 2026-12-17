@@ -971,7 +971,9 @@ class PlotlyRenderer(Renderer):
         if blended is None:
             return False
         ax = self.current_mpl_ax
-        if not (blended._x is ax.transAxes or blended._y is ax.transAxes):
+        is_hspan = blended._x is ax.transAxes and blended._y is ax.transData
+        is_vspan = blended._x is ax.transData and blended._y is ax.transAxes
+        if not (is_hspan or is_vspan):
             return False
         px_points = self._to_display_points(props["data"], props["coordinates"])
         return _is_axis_aligned_rectangle(px_points)
