@@ -140,6 +140,13 @@ def get_path_style(path, fill=True):
         style["facecolor"] = "none"
     style["edgewidth"] = path.get_linewidth()
     style["dasharray"] = get_dasharray(path)
+    style["hatch"] = path.get_hatch()
+    hatchcolor = (
+        path.get_hatchcolor()
+        if hasattr(path, "get_hatchcolor")
+        else (path.get_edgecolor() if path.get_edgecolor()[3] > 0 else "black")
+    )
+    style["hatchcolor"] = export_color(hatchcolor)
     style["zorder"] = path.get_zorder()
     return style
 

@@ -1997,6 +1997,64 @@ def test_polar_bar_yerr_caps_respect_theta_direction_and_offset():
     assert angles_by_theta[90] == pytest.approx(90.0)
 
 
+def test_polar_bar_hatch_exports_pattern():
+    """Hatched polar bars export per-bar pattern shapes, fill colors, and hatch colors."""
+    theta = np.linspace(0, 2 * np.pi, 4, endpoint=False)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(
+        theta,
+        [3, 5, 4, 2],
+        width=0.7,
+        color=["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728"],
+        edgecolor="black",
+        linewidth=1.5,
+        hatch=["/", "x", ".", "+"],
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    marker = plotly_fig.data[0].marker
+    assert marker.color is None
+    assert marker.pattern.shape == ("/", "x", ".", "+")
+    assert marker.pattern.fillmode == "overlay"
+    assert marker.pattern.bgcolor == ("#1F77B4", "#FF7F0E", "#2CA02C", "#D62728")
+    assert marker.pattern.fgcolor == ("#000000",) * 4
+    assert marker.pattern.fgopacity == 1
+
+
+def test_polar_bar_mixed_and_combined_hatches():
+    """Repeated, combined, and mixed hatched/unhatched polar bars convert cleanly."""
+    theta = np.linspace(0, 2 * np.pi, 4, endpoint=False)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(
+        theta,
+        [1, 2, 3, 4],
+        width=0.5,
+        color="skyblue",
+        edgecolor="crimson",
+        hatch=["//", None, "/\\", "-|"],
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    marker = plotly_fig.data[0].marker
+    assert marker.color == "#87CEEB"
+    assert marker.pattern.shape == ("/", "", "x", "+")
+    assert marker.pattern.fillmode == "overlay"
+    assert marker.pattern.fgcolor == ("#DC143C",) * 4
+    assert marker.pattern.fgopacity == 1
+
+
+def test_polar_bar_without_hatch_leaves_pattern_unset():
+    """Polar bars without hatch patterns leave marker.pattern unset."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar([0, np.pi / 2], [1, 2], width=0.5)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.data[0].marker.pattern.shape is None
+
+
 def _polar_axes(mixed):
     """Return a figure and its polar axes, after a cartesian line plot if mixed."""
     if mixed:

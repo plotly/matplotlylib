@@ -581,6 +581,29 @@ class PlotlyRenderer(Renderer):
             else:
                 base = [b["y0"] for b in visible]
                 r = [b["y1"] - b["y0"] for b in visible]
+            facecolors = [_export_color(b["facecolor"]) for b in visible]
+            shapes = [mpltools.convert_hatch(b.get("hatch")) for b in visible]
+            if any(shapes):
+                pattern = go.barpolar.marker.Pattern(
+                    shape=shapes,
+                    fillmode="overlay",
+                    bgcolor=facecolors,
+                    fgcolor=[_export_color(b.get("hatchcolor")) for b in visible],
+                    fgopacity=1,
+                )
+                # Plotly.js overrides pattern fgcolor with contrast(bgcolor)
+                # when marker.color is an array. Omit marker.color when every
+                # bar uses pattern.bgcolor, or collapse to a scalar when all
+                # bars share one face color, so per-bar fgcolor is respected.
+                if all(shapes):
+                    marker_color = None
+                elif len(set(facecolors)) == 1:
+                    marker_color = facecolors[0]
+                else:
+                    marker_color = facecolors
+            else:
+                pattern = None
+                marker_color = facecolors
             bar = go.Barpolar(
                 theta=[np.degrees(b["x0"] + (b["x1"] - b["x0"]) / 2) for b in visible],
                 r=r,
@@ -590,7 +613,8 @@ class PlotlyRenderer(Renderer):
                 showlegend=showlegend,
                 subplot=self.current_polar_subplot,
                 marker=go.barpolar.Marker(
-                    color=[_export_color(b["facecolor"]) for b in visible],
+                    color=marker_color,
+                    pattern=pattern,
                     line=dict(
                         color=[_export_color(b["edgecolor"]) for b in visible],
                         width=[b["edgewidth"] for b in visible],
