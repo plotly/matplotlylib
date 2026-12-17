@@ -1889,6 +1889,114 @@ def test_polar_bar_log_radial_axis_keeps_positive_bottoms():
     assert np.allclose(trace.r, [9.0, 90.0, 900.0])
 
 
+def test_polar_bar_yerr_exports_stems():
+    """Radial error bars on polar bars export as a scatterpolar line trace."""
+    theta = np.array([0.0, np.pi / 2, np.pi])
+    heights = np.array([2.0, 3.0, 4.0])
+    yerr = np.array([0.4, 0.5, 0.6])
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(
+        theta,
+        heights,
+        width=0.5,
+        yerr=yerr,
+        ecolor="crimson",
+        error_kw={"elinewidth": 2.5},
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    line_traces = [
+        t for t in plotly_fig.data if t.type == "scatterpolar" and t.mode == "lines"
+    ]
+    assert len(line_traces) == 1
+    stems = line_traces[0]
+    assert stems.subplot == "polar"
+    assert stems.showlegend is False
+    assert stems.line.color == "rgba(220,20,60,1.0)"
+    assert stems.line.width == 2.5
+    assert [v is None for v in stems.theta] == [
+        False,
+        False,
+        True,
+        False,
+        False,
+        True,
+        False,
+        False,
+    ]
+    assert np.allclose(
+        [v for v in stems.theta if v is not None], [0, 0, 90, 90, 180, 180]
+    )
+    assert np.allclose(
+        [v for v in stems.r if v is not None], [1.6, 2.4, 2.5, 3.5, 3.4, 4.6]
+    )
+
+
+def test_polar_bar_yerr_caps_export_as_rotated_line_markers():
+    """Error bar caps on polar bars export as rotated line-ew markers, not circles."""
+    theta = np.array([0.0, np.pi / 3, np.pi / 2])
+    heights = np.array([2.0, 3.0, 4.0])
+    yerr = np.array([0.4, 0.5, 0.6])
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.bar(
+        theta,
+        heights,
+        width=0.5,
+        yerr=yerr,
+        capsize=5,
+        ecolor="black",
+        error_kw={"capthick": 2.0},
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    stems = [
+        t for t in plotly_fig.data if t.type == "scatterpolar" and t.mode == "lines"
+    ]
+    caps = [
+        t for t in plotly_fig.data if t.type == "scatterpolar" and t.mode == "markers"
+    ]
+    assert len(stems) == 1
+    assert len(caps) == 6
+    for cap in caps:
+        assert cap.showlegend is False
+        assert cap.marker.symbol == "line-ew"
+        assert cap.marker.line.color == "#000000"
+        assert cap.marker.line.width == 2.0
+    # Caps are perpendicular to radial stems: 0° -> 90°, 60° -> 30°, 90° -> 0° (mod 180°)
+    angles_by_theta = {
+        round(float(cap.theta[0])): ((cap.marker.angle or 0.0) % 180.0) for cap in caps
+    }
+    assert angles_by_theta[0] == pytest.approx(90.0)
+    assert angles_by_theta[60] == pytest.approx(30.0)
+    assert angles_by_theta[90] == pytest.approx(0.0)
+
+
+def test_polar_bar_yerr_caps_respect_theta_direction_and_offset():
+    """Error bar cap rotations follow polar theta_zero_location and direction."""
+    theta = np.array([0.0, np.pi / 3, np.pi / 2])
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.set_theta_zero_location("N")
+    ax.set_theta_direction(-1)
+    ax.bar(theta, [2.0, 3.0, 4.0], width=0.5, yerr=0.5, capsize=5)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    caps = [
+        t for t in plotly_fig.data if t.type == "scatterpolar" and t.mode == "markers"
+    ]
+    assert len(caps) == 6
+    assert all(cap.marker.symbol == "line-ew" for cap in caps)
+    # CW from North: 0° (N) -> horizontal (0°), 60° -> 60° CW, 90° (E) -> vertical (90°)
+    angles_by_theta = {
+        round(float(cap.theta[0])): ((cap.marker.angle or 0.0) % 180.0) for cap in caps
+    }
+    assert angles_by_theta[0] == pytest.approx(0.0)
+    assert angles_by_theta[60] == pytest.approx(60.0)
+    assert angles_by_theta[90] == pytest.approx(90.0)
+
+
 def _polar_axes(mixed):
     """Return a figure and its polar axes, after a cartesian line plot if mixed."""
     if mixed:

@@ -263,6 +263,19 @@ class Exporter(object):
             # (theta, r) data values.
             offset_coords, offsets = "data", collection.get_offsets()
 
+        if (
+            ax.name == "polar"
+            and path_coords != "data"
+            and force_pathtrans is None
+            and collection.get_transform().contains_branch(ax.transData)
+        ):
+            # _prepare_points applies the non-affine polar projection to
+            # paths placed by transData; get_paths() holds them as
+            # (theta, r) data values.
+            path_coords = "data"
+            transform = collection.get_transform() - ax.transData
+            paths = collection.get_paths()
+
         processed_paths = [utils.SVG_path(path) for path in paths]
         processed_paths = [
             (

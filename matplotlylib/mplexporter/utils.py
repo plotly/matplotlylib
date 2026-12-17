@@ -158,6 +158,25 @@ def get_line_style(line):
     return style
 
 
+def _get_marker_angle(line, base_markerstyle):
+    """Return the clockwise rotation in degrees of a line's marker relative
+    to its unrotated MarkerStyle, or None when unrotated."""
+    markerstyle = getattr(line, "_marker", None)
+    if markerstyle is None:
+        return None
+    m = markerstyle.get_transform().get_matrix()[:2, :2]
+    m0 = base_markerstyle.get_transform().get_matrix()[:2, :2]
+    try:
+        rel = m @ np.linalg.inv(m0)
+    except np.linalg.LinAlgError:
+        return None
+    angle_ccw = float(np.degrees(np.arctan2(rel[1, 0], rel[0, 0])))
+    angle_cw = (-angle_ccw + 180.0) % 360.0 - 180.0
+    if abs(angle_cw) < 1e-9:
+        return None
+    return angle_cw
+
+
 def get_marker_style(line):
     """Get the style dictionary for matplotlib marker objects"""
     style = {}
@@ -177,6 +196,7 @@ def get_marker_style(line):
     )
     style["markerpath"] = SVG_path(markerstyle.get_path(), markertransform)
     style["markersize"] = markersize
+    style["angle"] = _get_marker_angle(line, markerstyle)
     style["zorder"] = line.get_zorder()
     return style
 

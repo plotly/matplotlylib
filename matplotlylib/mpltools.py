@@ -680,6 +680,8 @@ SYMBOL_MAP = {
     "*": "star",
     "D": "diamond",
     "d": "diamond",
+    "_": "line-ew",
+    "|": "line-ns",
 }
 
 VA_MAP = {"center": "middle", "baseline": "bottom", "top": "top"}

@@ -748,6 +748,7 @@ class PlotlyRenderer(Renderer):
                     opacity=props["markerstyle"]["alpha"],
                     color=_export_color(props["markerstyle"]["facecolor"]),
                     symbol=mpltools.convert_symbol(props["markerstyle"]["marker"]),
+                    angle=props["markerstyle"].get("angle"),
                     size=props["markerstyle"]["markersize"],
                     line=dict(
                         color=_export_color(props["markerstyle"]["edgecolor"]),
@@ -772,6 +773,7 @@ class PlotlyRenderer(Renderer):
                     go.Scatterpolar(
                         mode=mode,
                         name=label,
+                        showlegend=showlegend,
                         theta=np.degrees([xy_pair[0] for xy_pair in props["data"]]),
                         r=[xy_pair[1] for xy_pair in props["data"]],
                         subplot=self.current_polar_subplot,
@@ -789,6 +791,7 @@ class PlotlyRenderer(Renderer):
                                 opacity=marker.opacity,
                                 color=marker.color,
                                 symbol=marker.symbol,
+                                angle=marker.angle,
                                 size=marker.size,
                                 line=dict(
                                     color=marker.line.color,
@@ -1033,21 +1036,40 @@ class PlotlyRenderer(Renderer):
         def flush():
             if current_style is not None and grouped_x:
                 ec, lw, d = current_style
-                self.plotly_fig.add_trace(
-                    go.Scatter(
-                        x=grouped_x,
-                        y=grouped_y,
-                        mode="lines",
-                        showlegend=False,
-                        line=go.scatter.Line(
-                            color=_export_color(ec),
-                            width=lw,
-                            dash=d,
-                        ),
-                        xaxis="x{0}".format(self.axis_ct),
-                        yaxis="y{0}".format(self.axis_ct),
+                if self.current_is_polar:
+                    self.plotly_fig.add_trace(
+                        go.Scatterpolar(
+                            theta=[
+                                None if v is None else float(np.degrees(v))
+                                for v in grouped_x
+                            ],
+                            r=grouped_y,
+                            mode="lines",
+                            showlegend=False,
+                            line=go.scatterpolar.Line(
+                                color=_export_color(ec),
+                                width=lw,
+                                dash=d,
+                            ),
+                            subplot=self.current_polar_subplot,
+                        )
                     )
-                )
+                else:
+                    self.plotly_fig.add_trace(
+                        go.Scatter(
+                            x=grouped_x,
+                            y=grouped_y,
+                            mode="lines",
+                            showlegend=False,
+                            line=go.scatter.Line(
+                                color=_export_color(ec),
+                                width=lw,
+                                dash=d,
+                            ),
+                            xaxis="x{0}".format(self.axis_ct),
+                            yaxis="y{0}".format(self.axis_ct),
+                        )
+                    )
 
         for i, (verts, codes) in enumerate(props["paths"]):
             # a path may contain several disjoint lines (e.g. contour lines
