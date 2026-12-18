@@ -736,6 +736,7 @@ class PlotlyRenderer(Renderer):
                     props["linestyle"] is None
                     and props["markerstyle"] is not None
                     and props["markerstyle"]["marker"] in ("_", "|")
+                    and props["markerstyle"].get("markerpath") is not None
                 ):
                     # error bar caps: marker paths drawn in display space
                     for xy_pair in props["data"]:

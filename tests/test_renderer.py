@@ -1337,6 +1337,26 @@ def test_polar_errorbar_dashed_lines():
     assert plotly_fig.data[0].line.dash == ",".join(f"{d:g}px" for d in dashes)
 
 
+@pytest.mark.parametrize("marker", ["|", "_", 0, 1, 2, 3])
+def test_polar_scatter_line_markers_convert(marker):
+    """Polar scatter plots with 2-point markers ('|', '_', ticks) convert
+    as marker traces rather than crashing in polar error bar cap handling."""
+    theta = [0.5, 1.5, 2.5]
+    r = [0.4, 0.7, 0.5]
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.scatter(theta, r, marker=marker, s=120, color="crimson")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 1
+    trace = plotly_fig.data[0]
+    assert trace.type == "scatterpolar"
+    assert trace.subplot == "polar"
+    assert trace.mode == "markers"
+    assert np.allclose(trace.theta, np.degrees(theta))
+    assert np.allclose(trace.r, r)
+
+
 def test_cartesian_grid_with_tuple_color():
     """Cartesian axes with tuple grid colors convert successfully."""
     fig, ax = plt.subplots()
