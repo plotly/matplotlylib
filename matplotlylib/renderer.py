@@ -1500,6 +1500,10 @@ class PlotlyRenderer(Renderer):
                 font=go.layout.annotation.Font(
                     color=_export_color(props["style"]["color"]),
                     size=props["style"]["fontsize"],
+                    weight=mpltools.convert_font_weight(
+                        props["style"].get("fontweight")
+                    ),
+                    style=mpltools.convert_font_style(props["style"].get("fontstyle")),
                 ),
                 xref="paper",
                 yref="paper",
@@ -1537,6 +1541,10 @@ class PlotlyRenderer(Renderer):
                 font=dict(
                     size=props["style"]["fontsize"],
                     color=_export_color(props["style"]["color"]),
+                    weight=mpltools.convert_font_weight(
+                        props["style"].get("fontweight")
+                    ),
+                    style=mpltools.convert_font_style(props["style"].get("fontstyle")),
                 ),
                 xref="container",
                 yref="container",

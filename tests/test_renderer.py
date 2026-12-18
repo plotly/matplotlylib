@@ -2325,3 +2325,35 @@ def test_data_text_rotation_converts():
     )
     assert abs(ann_out.x - exp_px) < 1e-6
     assert abs(ann_out.y - exp_py) < 1e-6
+
+
+def test_title_font_weight_and_style():
+    """Single-subplot and multi-subplot titles export fontweight and fontstyle."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    ax.set_title("Bold Italic Title", fontweight="bold", fontstyle="italic")
+
+    plotly_fig = mpl_to_plotly(fig)
+    assert plotly_fig.layout.title.font.weight == "bold"
+    assert plotly_fig.layout.title.font.style == "italic"
+
+    fig_plain, ax_plain = plt.subplots()
+    ax_plain.plot([0, 1], [0, 1])
+    ax_plain.set_title("Plain Title")
+
+    plotly_plain = mpl_to_plotly(fig_plain)
+    assert plotly_plain.layout.title.font.weight is None
+    assert plotly_plain.layout.title.font.style is None
+
+    fig_multi, (ax1, ax2) = plt.subplots(1, 2)
+    ax1.plot([0, 1], [0, 1])
+    ax2.plot([0, 1], [1, 0])
+    ax1.set_title("Semibold Oblique", fontweight="semibold", fontstyle="oblique")
+    ax2.set_title("Plain Subplot")
+
+    plotly_multi = mpl_to_plotly(fig_multi)
+    anns = {ann.text: ann for ann in plotly_multi.layout.annotations}
+    assert anns["Semibold Oblique"].font.weight == 600
+    assert anns["Semibold Oblique"].font.style == "italic"
+    assert anns["Plain Subplot"].font.weight is None
+    assert anns["Plain Subplot"].font.style is None
