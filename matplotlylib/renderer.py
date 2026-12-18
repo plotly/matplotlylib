@@ -428,7 +428,7 @@ class PlotlyRenderer(Renderer):
                 pane_color = _export_color(fc)
             d = dict(
                 range=[float(lim[0]), float(lim[1])],
-                showline=True,
+                showline=axis_obj.line.get_visible(),
                 linecolor=line_color,
                 showgrid=bool(getattr(ax, "_draw_grid", True)),
                 gridcolor=grid_color,

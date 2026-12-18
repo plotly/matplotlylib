@@ -2628,3 +2628,17 @@ def test_plot3d_orthographic_projection():
 
     persp_fig = mpl_to_plotly(fig)
     assert persp_fig.layout.scene.camera.projection.type is None
+
+
+def test_plot3d_axis_line_visibility():
+    """Hiding a 3D axis line via line.set_visible(False) sets showline=False
+    on that scene axis."""
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.plot([0, 1], [0, 1], [0, 1])
+    ax.zaxis.line.set_visible(False)
+
+    scene = mpl_to_plotly(fig).layout.scene
+    assert scene.xaxis.showline is True
+    assert scene.yaxis.showline is True
+    assert scene.zaxis.showline is False
