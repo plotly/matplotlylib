@@ -2240,3 +2240,55 @@ def test_imshow_colorbar_with_constrained_layout():
     assert np.allclose(
         png[int(height * 0.95), width // 2, :3], im.cmap(0.5)[:3], atol=0.02
     )
+
+
+def test_imshow_in_subfigures():
+    """imshow images inside subfigures export on a transparent background
+    without crashing on SubFigure.savefig."""
+    fig = plt.figure(figsize=(8, 4))
+    left_sf, right_sf = fig.subfigures(1, 2)
+    left_sf.set_facecolor("red")
+    right_sf.set_facecolor("blue")
+    ax0 = left_sf.subplots()
+    ax1 = right_sf.subplots()
+    ax0.imshow(np.zeros((6, 8)), cmap="gray", vmin=0, vmax=1)
+    ax0.set_xlim(-3, 10)
+    ax1.imshow(np.ones((6, 8)), cmap="gray", vmin=0, vmax=1)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.images) == 2
+    png0 = _decode_layout_image(plotly_fig.layout.images[0])
+    png1 = _decode_layout_image(plotly_fig.layout.images[1])
+    h0, w0 = png0.shape[:2]
+    h1, w1 = png1.shape[:2]
+    # left of the image (x=-2) stays transparent despite the red subfigure patch
+    assert png0[h0 // 2, int(w0 * 1 / 13), 3] == 0
+    assert np.allclose(png0[h0 // 2, w0 // 2], [0, 0, 0, 1])
+    assert np.allclose(png1[h1 // 2, w1 // 2], [1, 1, 1, 1])
+
+
+def test_imshow_in_nested_subfigures():
+    """imshow images inside nested subfigures keep all ancestor subfigures
+    visible while rendering so the exported png is not blank."""
+    data = np.zeros((10, 10))
+    data[0, :] = 1.0
+    fig = plt.figure(figsize=(8, 6))
+    outer = fig.subfigures(1, 2)
+    outer[0].set_facecolor("yellow")
+    inner = outer[0].subfigures(2, 1)
+    inner[0].set_facecolor("green")
+    ax = inner[0].subplots()
+    im = ax.imshow(data, cmap="viridis", aspect="auto")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.images) == 1
+    png = _decode_layout_image(plotly_fig.layout.images[0])
+    height, width = png.shape[:2]
+    assert np.allclose(
+        png[int(height * 0.05), width // 2, :3], im.cmap(1.0)[:3], atol=0.02
+    )
+    assert np.allclose(
+        png[int(height * 0.95), width // 2, :3], im.cmap(0.0)[:3], atol=0.02
+    )

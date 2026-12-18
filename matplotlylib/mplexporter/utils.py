@@ -414,8 +414,14 @@ def image_to_base64(image):
     # figure's layout engine is paused so hiding titles, labels, and other
     # axes does not trigger a re-layout that shifts or resizes the axes
     # away from bbox_inches.
-    fig = ax.figure
-    shown = [fig, ax] + ax.images
+    fig = ax.get_figure(root=True)
+    shown = [ax, *ax.images]
+    parent = ax.get_figure(root=False)
+    while True:
+        shown.append(parent)
+        if parent is fig:
+            break
+        parent = parent.get_figure(root=False)
     hidden = [
         artist
         for artist in fig.findobj()
