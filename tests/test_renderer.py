@@ -2153,3 +2153,90 @@ def test_imshow_alpha_rides_in_the_png():
     png = _decode_layout_image(img)
     height, width = png.shape[:2]
     assert png[height // 2, width // 2, 3] == pytest.approx(0.5, abs=0.01)
+
+
+@pytest.mark.parametrize("layout", ["constrained", "compressed", "tight"])
+def test_imshow_with_layout_engine_keeps_png_aligned(layout):
+    """Exporting an imshow png does not trigger a figure re-layout while
+    titles and labels are hidden, so the png stays aligned and the layout
+    engine is restored."""
+    data = np.zeros((10, 10))
+    data[0, :] = 1.0
+    data[-1, :] = 0.5
+    fig, ax = plt.subplots(figsize=(6, 4), layout=layout)
+    im = ax.imshow(data, cmap="viridis", aspect="auto")
+    ax.set_title("Title\nLine 2", fontsize=24)
+    ax.set_xlabel("X Label", fontsize=18)
+    ax.set_ylabel("Y Label", fontsize=18)
+    fig.canvas.draw()
+    bbox_before = tuple(ax.bbox.bounds)
+    engine_before = fig.get_layout_engine()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert fig.get_layout_engine() is engine_before
+    assert np.allclose(ax.bbox.bounds, bbox_before)
+    png = _decode_layout_image(plotly_fig.layout.images[0])
+    height, width = png.shape[:2]
+    assert np.allclose(
+        png[int(height * 0.05), width // 2, :3], im.cmap(1.0)[:3], atol=0.02
+    )
+    assert np.allclose(
+        png[int(height * 0.95), width // 2, :3], im.cmap(0.5)[:3], atol=0.02
+    )
+
+
+@pytest.mark.parametrize("layout", ["constrained", "compressed", "tight"])
+def test_imshow_subplots_with_layout_engine(layout):
+    """Multi-axes figures using a layout engine convert without shifting
+    later subplots outside the figure bounds."""
+    left_data = np.zeros((10, 10))
+    left_data[:, 0] = 1.0
+    right_data = np.zeros((10, 10))
+    right_data[:, -1] = 1.0
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(8, 4), layout=layout)
+    im1 = ax1.imshow(left_data, cmap="viridis", aspect="auto")
+    im2 = ax2.imshow(right_data, cmap="viridis", aspect="auto")
+    ax1.set_title("Left")
+    ax2.set_title("Right")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.images) == 2
+    assert plotly_fig.layout.images[0].xref == "x"
+    assert plotly_fig.layout.images[1].xref == "x2"
+    png1 = _decode_layout_image(plotly_fig.layout.images[0])
+    png2 = _decode_layout_image(plotly_fig.layout.images[1])
+    assert np.allclose(
+        png1[png1.shape[0] // 2, int(png1.shape[1] * 0.05), :3],
+        im1.cmap(1.0)[:3],
+        atol=0.02,
+    )
+    assert np.allclose(
+        png2[png2.shape[0] // 2, int(png2.shape[1] * 0.95), :3],
+        im2.cmap(1.0)[:3],
+        atol=0.02,
+    )
+
+
+def test_imshow_colorbar_with_constrained_layout():
+    """An imshow figure with a colorbar and constrained layout converts
+    without shifting the colorbar axes outside the figure domain."""
+    data = np.zeros((10, 10))
+    data[0, :] = 1.0
+    data[-1, :] = 0.5
+    fig, ax = plt.subplots(figsize=(6, 4), layout="constrained")
+    im = ax.imshow(data, cmap="viridis")
+    fig.colorbar(im, ax=ax)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.images) == 1
+    png = _decode_layout_image(plotly_fig.layout.images[0])
+    height, width = png.shape[:2]
+    assert np.allclose(
+        png[int(height * 0.05), width // 2, :3], im.cmap(1.0)[:3], atol=0.02
+    )
+    assert np.allclose(
+        png[int(height * 0.95), width // 2, :3], im.cmap(0.5)[:3], atol=0.02
+    )

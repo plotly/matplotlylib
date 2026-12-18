@@ -410,7 +410,10 @@ def image_to_base64(image):
     # converted via the figure dpi scale transform.  All artists of the
     # figure other than the images of the axes, the figure and axes
     # backgrounds included, are hidden while rendering, so the png holds
-    # the pixels of the axes images on a transparent background.
+    # the pixels of the axes images on a transparent background.  The
+    # figure's layout engine is paused so hiding titles, labels, and other
+    # axes does not trigger a re-layout that shifts or resizes the axes
+    # away from bbox_inches.
     fig = ax.figure
     shown = [fig, ax] + ax.images
     hidden = [
@@ -418,6 +421,9 @@ def image_to_base64(image):
         for artist in fig.findobj()
         if artist not in shown and artist.get_visible()
     ]
+    layout_engine = fig.get_layout_engine()
+    if layout_engine is not None:
+        fig.set_layout_engine("none")
     for artist in hidden:
         artist.set_visible(False)
     try:
@@ -426,6 +432,8 @@ def image_to_base64(image):
     finally:
         for artist in hidden:
             artist.set_visible(True)
+        if layout_engine is not None:
+            fig.set_layout_engine(layout_engine)
 
     binary_buffer.seek(0)
     return base64.b64encode(binary_buffer.read()).decode("utf-8")
