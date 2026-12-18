@@ -5,6 +5,7 @@ import numpy as np
 import matplotlib
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
+import matplotlib.patches as mpatches
 from packaging.version import Version
 from matplotlib import transforms
 from matplotlylib import mpl_to_plotly
@@ -1927,3 +1928,460 @@ def test_polar_rorigin_at_rmin_keeps_no_hole(rmin):
     plotly_fig = mpl_to_plotly(fig)
 
     assert plotly_fig.layout.polar.hole is None
+
+
+def test_axhspan_converts():
+    """axhspan converts to a layout shape spanning the x axis domain."""
+    fig, ax = plt.subplots()
+    ax.axhspan(0.25, 0.75)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 0
+    assert len(plotly_fig.layout.shapes) == 1
+    shape = plotly_fig.layout.shapes[0]
+    assert shape.type == "rect"
+    assert abs(shape.x0 - 0) < 1e-9
+    assert abs(shape.x1 - 1) < 1e-9
+    assert abs(shape.y0 - 0.25) < 1e-9
+    assert abs(shape.y1 - 0.75) < 1e-9
+    assert shape.xref == "x domain"
+    assert shape.yref == "y"
+    assert shape.fillcolor == "#1F77B4"
+    assert shape.layer == "below"
+
+
+def test_axvspan_converts():
+    """axvspan converts to a layout shape spanning the y axis domain."""
+    fig, ax = plt.subplots()
+    ax.axvspan(0.25, 0.75)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 0
+    assert len(plotly_fig.layout.shapes) == 1
+    shape = plotly_fig.layout.shapes[0]
+    assert shape.type == "rect"
+    assert abs(shape.x0 - 0.25) < 1e-9
+    assert abs(shape.x1 - 0.75) < 1e-9
+    assert abs(shape.y0 - 0) < 1e-9
+    assert abs(shape.y1 - 1) < 1e-9
+    assert shape.xref == "x"
+    assert shape.yref == "y domain"
+    assert shape.fillcolor == "#1F77B4"
+    assert shape.layer == "below"
+
+
+def test_axhspan_axes_fractions_convert():
+    """axhspan xmin/xmax convert to x axis domain fractions and axvspan
+    ymin/ymax convert to y axis domain fractions."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    ax.axhspan(2, 4, xmin=0.2, xmax=0.6)
+    ax.axvspan(6, 8, ymin=0.1, ymax=0.5)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    hspan, vspan = plotly_fig.layout.shapes
+    assert hspan.xref == "x domain"
+    assert hspan.yref == "y"
+    assert np.allclose([hspan.x0, hspan.x1, hspan.y0, hspan.y1], [0.2, 0.6, 2, 4])
+    assert vspan.xref == "x"
+    assert vspan.yref == "y domain"
+    assert np.allclose([vspan.x0, vspan.x1, vspan.y0, vspan.y1], [6, 8, 0.1, 0.5])
+
+
+def test_axhspan_on_second_subplot_references_its_domain():
+    """Spans on a second subplot reference that subplot's axis domain."""
+    fig, (ax1, ax2) = plt.subplots(1, 2)
+    ax2.axhspan(2, 4)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    (shape,) = plotly_fig.layout.shapes
+    assert shape.xref == "x2 domain"
+    assert shape.yref == "y2"
+
+
+def test_axhspan_with_custom_style_converts():
+    """axhspan with custom colors and alpha converts to a styled layout shape."""
+    fig, ax = plt.subplots()
+    ax.axhspan(0.25, 0.75, facecolor="red", edgecolor="blue", alpha=0.5, linestyle="--")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 0
+    assert len(plotly_fig.layout.shapes) == 1
+    shape = plotly_fig.layout.shapes[0]
+    assert shape.type == "rect"
+    assert shape.fillcolor == "rgba(255, 0, 0, 0.5)"
+    assert shape.line.color == "rgba(0, 0, 255, 0.5)"
+    assert shape.line.dash == "dash"
+    assert shape.line.width == 1.0
+
+
+def test_blended_unaligned_shapes_do_not_convert_to_spans():
+    """A triangle and a rotated rectangle in a blended axes/data transform
+    warn and leave the layout shapes empty."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    ax.add_patch(
+        mpatches.Polygon(
+            [[5, 0.1], [9, 0.1], [7, 0.5]],
+            transform=ax.get_xaxis_transform(),
+            color="b",
+        )
+    )
+    ax.add_patch(
+        mpatches.Rectangle(
+            (6, 0.6), 2, 0.2, angle=30, transform=ax.get_xaxis_transform(), color="g"
+        )
+    )
+
+    with pytest.warns(UserWarning, match="path object"):
+        plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.shapes) == 0
+
+
+def test_axvspan_on_date_xaxis_converts_to_dates():
+    """axvspan on a date x axis exports its x extent as date strings."""
+    dates = [datetime.datetime(2023, 1, i) for i in range(1, 10)]
+    fig, ax = plt.subplots()
+    ax.plot(dates, range(len(dates)))
+    ax.axvspan(dates[2], dates[5])
+    ax.axhspan(2, 4)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    vspan, hspan = plotly_fig.layout.shapes
+    assert vspan.xref == "x"
+    assert vspan.x0.startswith("2023-01-03")
+    assert vspan.x1.startswith("2023-01-06")
+    assert hspan.xref == "x domain"
+    assert np.allclose([hspan.x0, hspan.x1], [0, 1])
+
+
+def test_labeled_axvspan_shows_in_legend():
+    """A labeled span exports its label as the shape legend entry."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10], label="line")
+    ax.axvspan(2, 4, label="span")
+    ax.axhspan(6, 8)
+    ax.legend()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    labeled, unlabeled = plotly_fig.layout.shapes
+    assert labeled.name == "span"
+    assert labeled.showlegend is True
+    assert unlabeled.showlegend is None
+
+
+@pytest.mark.parametrize(
+    "xlim, ylim",
+    [
+        ((0, 10), (0, 1)),
+        ((0, 1), (0, 10)),
+        ((0, 1), (0, 1)),
+    ],
+    ids=["unit_ylim", "unit_xlim", "unit_square"],
+)
+def test_spans_convert_on_unit_axis_limits(xlim, ylim):
+    """axhspan and axvspan still convert to layout shapes when xlim or ylim
+    equals (0, 1), where the blended transform matrix matches transAxes."""
+    fig, ax = plt.subplots()
+    ax.plot(xlim, ylim)
+    ax.set_xlim(*xlim)
+    ax.set_ylim(*ylim)
+    ax.axhspan(0.2, 0.4, xmin=0.1, xmax=0.7)
+    ax.axvspan(0.6, 0.8, ymin=0.15, ymax=0.85)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 1
+    assert len(plotly_fig.layout.shapes) == 2
+    hspan, vspan = plotly_fig.layout.shapes
+    assert hspan.xref == "x domain"
+    assert hspan.yref == "y"
+    assert np.allclose([hspan.x0, hspan.x1, hspan.y0, hspan.y1], [0.1, 0.7, 0.2, 0.4])
+    assert vspan.xref == "x"
+    assert vspan.yref == "y domain"
+    assert np.allclose([vspan.x0, vspan.x1, vspan.y0, vspan.y1], [0.6, 0.8, 0.15, 0.85])
+
+
+def test_hidden_spans_are_skipped():
+    """Spans hidden with visible=False or set_visible(False) are not exported."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    ax.axhspan(2, 4, color="orange", visible=False, label="hidden hspan")
+    hidden_vspan = ax.axvspan(1, 3, color="red", label="hidden vspan")
+    hidden_vspan.set_visible(False)
+    ax.axvspan(6, 8, color="green", label="visible span")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.shapes) == 1
+    (shape,) = plotly_fig.layout.shapes
+    assert shape.name == "visible span"
+    assert shape.fillcolor == "#008000"
+
+
+@pytest.mark.parametrize("linestyle", ["none", "None", "", " "])
+def test_span_with_none_linestyle_hides_border(linestyle):
+    """A span with a 'none' linestyle exports without a visible border."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    ax.axhspan(
+        2, 4, facecolor="orange", edgecolor="red", linewidth=3, linestyle=linestyle
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    (shape,) = plotly_fig.layout.shapes
+    assert shape.fillcolor == "#FFA500"
+    assert shape.line.width == 0
+
+
+@pytest.mark.parametrize(
+    "make_transform",
+    [
+        lambda fig, ax: transforms.blended_transform_factory(
+            fig.transFigure, ax.transData
+        ),
+        lambda fig, ax: transforms.blended_transform_factory(
+            fig.transFigure, ax.transAxes
+        ),
+        lambda fig, ax: transforms.blended_transform_factory(
+            ax.transAxes, fig.transFigure
+        ),
+    ],
+    ids=["figure_data", "figure_axes", "axes_figure"],
+)
+def test_non_axes_data_blended_rectangles_warn_and_do_not_convert(make_transform):
+    """Rectangles in blended transforms that do not pair ax.transAxes with
+    ax.transData warn and are not converted to span shapes."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    ax.add_patch(
+        mpatches.Rectangle(
+            (0.05, 0.2),
+            0.35,
+            0.4,
+            transform=make_transform(fig, ax),
+            color="purple",
+        )
+    )
+
+    with pytest.warns(UserWarning, match="path object"):
+        plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.shapes) == 0
+
+
+def test_labeled_span_legend_emits_no_path_warning(recwarn):
+    """Legend patches for labeled spans use the native legend without warning."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10], label="line")
+    ax.axhspan(2, 4, xmin=0.2, xmax=0.6, color="orange", label="axhspan")
+    ax.axvspan(6, 8, ymin=0.1, ymax=0.5, color="green", label="axvspan")
+    ax.legend()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.shapes) == 2
+    path_warnings = [w for w in recwarn if "path object" in str(w.message)]
+    assert path_warnings == []
+
+
+def test_clipped_spans_clamp_axes_fractions_to_domain():
+    """By default (clip_on=True), out-of-bounds axes-fraction extents are
+    clamped to [0, 1] so shapes do not overflow outside the axes domain."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    ax.axhspan(2, 4, xmin=-0.3, xmax=1.4, color="orange")
+    ax.axhspan(5, 6, xmin=-0.2, xmax=0.5, color="red")
+    ax.axvspan(6, 8, ymin=-0.2, ymax=1.3, color="green")
+    ax.axvspan(1, 3, ymin=0.4, ymax=1.5, color="blue")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    h1, h2, v1, v2 = plotly_fig.layout.shapes
+    assert h1.xref == "x domain"
+    assert np.allclose([h1.x0, h1.x1, h1.y0, h1.y1], [0.0, 1.0, 2.0, 4.0])
+    assert h2.xref == "x domain"
+    assert np.allclose([h2.x0, h2.x1, h2.y0, h2.y1], [0.0, 0.5, 5.0, 6.0])
+    assert v1.yref == "y domain"
+    assert np.allclose([v1.x0, v1.x1, v1.y0, v1.y1], [6.0, 8.0, 0.0, 1.0])
+    assert v2.yref == "y domain"
+    assert np.allclose([v2.x0, v2.x1, v2.y0, v2.y1], [1.0, 3.0, 0.4, 1.0])
+
+
+def test_spans_clipped_entirely_outside_axes_are_skipped(recwarn):
+    """Clipped spans whose axes-fraction range lies completely outside [0, 1]
+    are not exported and emit no path warnings."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    ax.axhspan(2, 4, xmin=1.2, xmax=1.5, color="orange", label="right")
+    ax.axhspan(5, 6, xmin=-0.5, xmax=0.0, color="red", label="left")
+    ax.axvspan(6, 8, ymin=-0.5, ymax=-0.1, color="green", label="below")
+    ax.axvspan(1, 3, ymin=1.0, ymax=1.5, color="blue", label="above")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.shapes) == 0
+    path_warnings = [w for w in recwarn if "path object" in str(w.message)]
+    assert path_warnings == []
+
+
+def test_unclipped_spans_preserve_out_of_bounds_axes_fractions():
+    """Spans with clip_on=False keep their out-of-bounds axes-fraction extents."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    ax.axhspan(2, 4, xmin=-0.3, xmax=1.4, color="orange", clip_on=False)
+    ax.axvspan(6, 8, ymin=-0.2, ymax=1.3, color="green", clip_on=False)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    hspan, vspan = plotly_fig.layout.shapes
+    assert hspan.xref == "x domain"
+    assert np.allclose([hspan.x0, hspan.x1], [-0.3, 1.4])
+    assert vspan.yref == "y domain"
+    assert np.allclose([vspan.y0, vspan.y1], [-0.2, 1.3])
+
+
+@pytest.mark.parametrize(
+    "make_polygon",
+    [
+        lambda ax: mpatches.Polygon(
+            [[2, 0.1], [8, 0.9], [2, 0.9], [8, 0.1]],
+            transform=ax.get_xaxis_transform(),
+            color="purple",
+        ),
+        lambda ax: mpatches.Polygon(
+            [[0.15, 2], [0.85, 2], [0.85, 4], [0.15, 4]],
+            closed=False,
+            fill=False,
+            edgecolor="red",
+            transform=ax.get_yaxis_transform(),
+        ),
+    ],
+    ids=["bowtie", "open_u"],
+)
+def test_blended_polygons_warn_and_do_not_convert_to_spans(make_polygon):
+    """Non-Rectangle Polygon patches in blended axes/data transforms warn and
+    are not misclassified as reference span rectangles."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    ax.add_patch(make_polygon(ax))
+
+    with pytest.warns(UserWarning, match="path object"):
+        plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.shapes) == 0
+
+
+def test_zero_thickness_spans_convert_without_warning(recwarn):
+    """Zero-thickness spans (ymin == ymax or xmin == xmax) still convert to
+    layout shapes without emitting a path warning."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    ax.axhspan(4, 4, color="orange", linewidth=3)
+    ax.axvspan(6, 6, color="green", linewidth=3)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.shapes) == 2
+    hspan, vspan = plotly_fig.layout.shapes
+    assert hspan.xref == "x domain"
+    assert hspan.yref == "y"
+    assert np.allclose([hspan.x0, hspan.x1, hspan.y0, hspan.y1], [0.0, 1.0, 4.0, 4.0])
+    assert hspan.line.color == "#FFA500"
+    assert hspan.line.width == 3.0
+    assert vspan.xref == "x"
+    assert vspan.yref == "y domain"
+    assert np.allclose([vspan.x0, vspan.x1, vspan.y0, vspan.y1], [6.0, 6.0, 0.0, 1.0])
+    assert vspan.line.color == "#008000"
+    assert vspan.line.width == 3.0
+    path_warnings = [w for w in recwarn if "path object" in str(w.message)]
+    assert path_warnings == []
+
+
+def test_rotated_zero_height_blended_rectangle_warns_and_does_not_convert():
+    """A rotated zero-height Rectangle in a blended transform forms a diagonal
+    segment, so it still warns and is not converted to a span shape."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    ax.add_patch(
+        mpatches.Rectangle(
+            (0.2, 4), 0.5, 0, angle=30, transform=ax.get_yaxis_transform(), color="red"
+        )
+    )
+
+    with pytest.warns(UserWarning, match="path object"):
+        plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.shapes) == 0
+
+
+def test_zero_axes_fraction_spans_inside_domain_convert_when_clipped(recwarn):
+    """Zero-width axhspan (xmin == xmax) and zero-height axvspan (ymin == ymax)
+    inside [0, 1] still convert when clip_on=True, while those outside [0, 1]
+    are skipped."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    ax.axhspan(2, 8, xmin=0.5, xmax=0.5, edgecolor="orange", linewidth=4)
+    ax.axvspan(2, 8, ymin=0.5, ymax=0.5, edgecolor="green", linewidth=4)
+    ax.axhspan(2, 8, xmin=1.5, xmax=1.5, edgecolor="red", linewidth=4)
+    ax.axvspan(2, 8, ymin=-0.2, ymax=-0.2, edgecolor="blue", linewidth=4)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.shapes) == 2
+    hspan, vspan = plotly_fig.layout.shapes
+    assert hspan.xref == "x domain"
+    assert hspan.yref == "y"
+    assert np.allclose([hspan.x0, hspan.x1, hspan.y0, hspan.y1], [0.5, 0.5, 2.0, 8.0])
+    assert hspan.line.color == "#FFA500"
+    assert hspan.line.width == 4.0
+    assert vspan.xref == "x"
+    assert vspan.yref == "y domain"
+    assert np.allclose([vspan.x0, vspan.x1, vspan.y0, vspan.y1], [2.0, 8.0, 0.5, 0.5])
+    assert vspan.line.color == "#008000"
+    assert vspan.line.width == 4.0
+    path_warnings = [w for w in recwarn if "path object" in str(w.message)]
+    assert path_warnings == []
+
+
+def test_span_with_custom_dash_tuple_linestyle_converts(recwarn):
+    """Spans with custom dash-tuple linestyles preserve their scaled dash
+    patterns without emitting a line-style warning."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    ax.axhspan(
+        1, 2, facecolor="orange", edgecolor="black", linewidth=2, linestyle=(0, (5, 2))
+    )
+    ax.axvspan(
+        3,
+        4,
+        facecolor="green",
+        edgecolor="black",
+        linewidth=2,
+        linestyle=(0, [3, 1, 1, 1]),
+    )
+    ax.axhspan(
+        5, 6, facecolor="blue", edgecolor="black", linewidth=2, linestyle=(0, ())
+    )
+    ax.axvspan(
+        7, 8, facecolor="purple", edgecolor="black", linewidth=2, linestyle=(0, None)
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    h1, v1, h2, v2 = plotly_fig.layout.shapes
+    assert h1.line.dash == "10px,4px"
+    assert v1.line.dash == "6px,2px,2px,2px"
+    assert h2.line.dash == "solid"
+    assert v2.line.dash == "solid"
+    ls_warnings = [w for w in recwarn if "line style" in str(w.message)]
+    assert ls_warnings == []

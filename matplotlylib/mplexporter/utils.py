@@ -71,7 +71,24 @@ def get_dasharray(obj):
         return ",".join(map(str, obj._dashSeq))
     else:
         ls = obj.get_linestyle()
-        dasharray = LINESTYLES.get(ls, "not found")
+        if isinstance(ls, tuple) and len(ls) == 2:
+            dash_pattern = getattr(obj, "_dash_pattern", None)
+            dashes = dash_pattern[1] if dash_pattern is not None else ls[1]
+            if dashes is None:
+                return LINESTYLES["solid"]
+            if not isinstance(dashes, (str, bytes)):
+                try:
+                    dashes = [float(d) for d in dashes]
+                except (TypeError, ValueError):
+                    pass
+                else:
+                    if not dashes:
+                        return LINESTYLES["solid"]
+                    return ",".join("{0:g}".format(d) for d in dashes)
+        try:
+            dasharray = LINESTYLES.get(ls, "not found")
+        except TypeError:
+            dasharray = "not found"
         if dasharray == "not found":
             warnings.warn(
                 "line style '{0}' not understood: defaulting to solid line.".format(ls)

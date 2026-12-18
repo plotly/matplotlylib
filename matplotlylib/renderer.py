@@ -157,6 +157,63 @@ def _convert_collection_dash(linestyle):
     return ",".join("{0:g}px".format(d) for d in dashes)
 
 
+def _find_blended_transform(transform):
+    """Return the first blended transform within a matplotlib transform, or
+    None when it contains no blended transform."""
+    if isinstance(
+        transform, (transforms.BlendedGenericTransform, transforms.BlendedAffine2D)
+    ):
+        return transform
+    if hasattr(transform, "_a") and hasattr(transform, "_b"):
+        blended = _find_blended_transform(transform._a)
+        if blended is None:
+            blended = _find_blended_transform(transform._b)
+        return blended
+    if hasattr(transform, "_transform"):
+        return _find_blended_transform(transform._transform)
+    return None
+
+
+def _is_axis_aligned_rectangle(points):
+    """Check whether polygon vertices trace an axis-aligned rectangle
+    (including degenerate zero-width or zero-height spans): every vertex is a
+    corner of the bounding box and all distinct corners of that box appear."""
+    xs = [float(x) for x, _ in points]
+    ys = [float(y) for _, y in points]
+    if not xs or not all(math.isfinite(v) for v in xs + ys):
+        return False
+    x_min, x_max = min(xs), max(xs)
+    y_min, y_max = min(ys), max(ys)
+    x_collapsed = math.isclose(x_min, x_max, abs_tol=1e-9)
+    y_collapsed = math.isclose(y_min, y_max, abs_tol=1e-9)
+    corners = set()
+    for x, y in zip(xs, ys):
+        at_x_min = math.isclose(x, x_min, abs_tol=1e-9)
+        at_x_max = math.isclose(x, x_max, abs_tol=1e-9)
+        at_y_min = math.isclose(y, y_min, abs_tol=1e-9)
+        at_y_max = math.isclose(y, y_max, abs_tol=1e-9)
+        if not (at_x_min or at_x_max) or not (at_y_min or at_y_max):
+            return False
+        corners.add((at_x_max, at_y_max))
+    expected_corners = (1 if x_collapsed else 2) * (1 if y_collapsed else 2)
+    return len(corners) == expected_corners
+
+
+def _clip_axes_fraction(lo, hi):
+    """Clamp an axes-fraction interval [lo, hi] to [0, 1], returning None when
+    clipped completely outside the axes domain. Zero-extent intervals lying
+    within [0, 1] are preserved."""
+    if hi - lo <= 1e-9:
+        if lo < -1e-9 or hi > 1.0 + 1e-9:
+            return None
+        val = min(1.0, max(0.0, lo))
+        return val, val
+    lo, hi = max(0.0, lo), min(1.0, hi)
+    if hi - lo <= 1e-9:
+        return None
+    return lo, hi
+
+
 class PlotlyRenderer(Renderer):
     """A renderer class inheriting from base for rendering mpl plots in plotly.
 
@@ -908,6 +965,109 @@ class PlotlyRenderer(Renderer):
         self.msg += "    Heck yeah, I drew that reference line\n"
         return True
 
+    def _to_display_points(self, points, coordinates):
+        """Convert path vertices from mplexporter's coordinate frame into
+        display (pixel) coordinates on the current axes."""
+        if coordinates == "display":
+            return points
+        if coordinates == "axes":
+            return self.current_mpl_ax.transAxes.transform(points)
+        if coordinates == "data":
+            return self.current_mpl_ax.transData.transform(points)
+        return points
+
+    def _is_axes_span(self, props):
+        """Check whether a path qualifies as a reference span (e.g. axhspan,
+        axvspan): an axis-aligned rectangle in a blended axes/data
+        transform."""
+        if self.current_is_polar:
+            return False
+        if not isinstance(props["mplobj"], mpatches.Rectangle):
+            return False
+        if props["coordinates"] not in ("display", "axes", "data"):
+            return False
+        blended = _find_blended_transform(props["mplobj"].get_transform())
+        if blended is None:
+            return False
+        ax = self.current_mpl_ax
+        is_hspan = blended._x is ax.transAxes and blended._y is ax.transData
+        is_vspan = blended._x is ax.transData and blended._y is ax.transAxes
+        if not (is_hspan or is_vspan):
+            return False
+        px_points = self._to_display_points(props["data"], props["coordinates"])
+        return _is_axis_aligned_rectangle(px_points)
+
+    def _draw_axes_span(self, props):
+        """Draw a reference span (axhspan/axvspan) as a layout shape.
+
+        Sides given in axes fractions (e.g. axhspan xmin/xmax) map onto the
+        axis domain, so they stay fixed to the axes on pan/zoom; sides given
+        in data coordinates map onto the data axis."""
+        if not props["mplobj"].get_visible():
+            self.msg += "    Span is hidden, not drawing\n"
+            return
+        ax = self.current_mpl_ax
+        px_points = self._to_display_points(props["data"], props["coordinates"])
+        blended = _find_blended_transform(props["mplobj"].get_transform())
+        x_in_axes = blended._x is ax.transAxes
+        y_in_axes = blended._y is ax.transAxes
+        axes_points = ax.transAxes.inverted().transform(px_points)
+        data_points = ax.transData.inverted().transform(px_points)
+        xs = (axes_points if x_in_axes else data_points)[:, 0]
+        ys = (axes_points if y_in_axes else data_points)[:, 1]
+        x0, x1 = float(min(xs)), float(max(xs))
+        y0, y1 = float(min(ys)), float(max(ys))
+        if props["mplobj"].get_clip_on():
+            if x_in_axes:
+                clipped = _clip_axes_fraction(x0, x1)
+                if clipped is None:
+                    self.msg += "    Span is clipped outside axes, not drawing\n"
+                    return
+                x0, x1 = clipped
+            if y_in_axes:
+                clipped = _clip_axes_fraction(y0, y1)
+                if clipped is None:
+                    self.msg += "    Span is clipped outside axes, not drawing\n"
+                    return
+                y0, y1 = clipped
+        if self.x_is_mpl_date and not x_in_axes:
+            x0, x1 = self._convert_x_dates([x0, x1])
+        axis_suffix = str(self.axis_ct) if self.axis_ct > 1 else ""
+        xref = "x{0}".format(axis_suffix)
+        yref = "y{0}".format(axis_suffix)
+        if x_in_axes:
+            xref += " domain"
+        if y_in_axes:
+            yref += " domain"
+        style = props["style"]
+        fillcolor = _export_color(style["facecolor"])
+        has_edge = style["edgecolor"] != "none" and style["dasharray"] is not None
+        edgecolor = _export_color(style["edgecolor"]) if has_edge else "rgba(0,0,0,0)"
+        linewidth = style["edgewidth"] if has_edge else 0
+        label = props["mplobj"].get_label()
+        if not label or (isinstance(label, str) and label.startswith("_")):
+            label = None
+        shape = go.layout.Shape(
+            type="rect",
+            x0=x0,
+            y0=y0,
+            x1=x1,
+            y1=y1,
+            xref=xref,
+            yref=yref,
+            fillcolor=fillcolor,
+            line=go.layout.shape.Line(
+                color=edgecolor,
+                width=linewidth,
+                dash=mpltools.convert_dash(style["dasharray"]),
+            ),
+            layer="below" if style.get("zorder", 1) < 2 else "above",
+            name=label,
+            showlegend=True if label is not None else None,
+        )
+        self.plotly_fig["layout"]["shapes"] += (shape,)
+        self.msg += "    Heck yeah, I drew that reference span\n"
+
     def draw_image(self, **props):
         """Draw image.
 
@@ -1159,12 +1319,18 @@ class PlotlyRenderer(Renderer):
         is_bar = mpltools.is_bar(self.current_mpl_ax.containers, **props)
         if is_bar:
             self.current_bars += [props]
+        elif props["coordinates"] == "axes" and self._processing_legend:
+            # dealing with legend graphical elements
+            self.msg += "    Using native legend\n"
         elif isinstance(props["mplobj"], mpatches.StepPatch):
             self.msg += "    Drawing a step path\n"
             self._draw_step_path(props)
         elif self.current_is_polar and props["coordinates"] == "data":
             self.msg += "    Drawing a path on polar axes\n"
             self._draw_polar_path(props)
+        elif self._is_axes_span(props):
+            self.msg += "    Drawing an axes span\n"
+            self._draw_axes_span(props)
         elif (
             isinstance(props["mplobj"], mpatches.Patch)
             and props["coordinates"] == "data"
