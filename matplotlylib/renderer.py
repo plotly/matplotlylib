@@ -1171,11 +1171,29 @@ class PlotlyRenderer(Renderer):
             0.3,
             (head_width - line_width) / (2 * 5.8 * line_width * np.sin(np.pi / 12)),
         )
+        x_formatter = (
+            ax.get_xaxis().get_major_formatter() if self.x_is_mpl_date else None
+        )
+        is_pandas_date = type(x_formatter).__name__ == "TimeSeries_DateFormatter"
         for color, (tails, tips) in arrows.items():
             tails = np.array(tails)
             tips = np.array(tips)
             if log_x:
                 u = np.log10(tips[:, 0]) - np.log10(tails[:, 0])
+            elif is_pandas_date:
+                # pandas time-series axes use period ordinals, not days
+                tail_dts = mpltools.pandas_period_ordinals_to_datetimes(
+                    tails[:, 0], x_formatter.freq
+                )
+                tip_dts = mpltools.pandas_period_ordinals_to_datetimes(
+                    tips[:, 0], x_formatter.freq
+                )
+                u = np.array(
+                    [
+                        (tip - tail).total_seconds() * 1000
+                        for tail, tip in zip(tail_dts, tip_dts)
+                    ]
+                )
             elif self.x_is_mpl_date:
                 # matplotlib dates count days, plotly date axes milliseconds
                 u = (tips[:, 0] - tails[:, 0]) * 86400000

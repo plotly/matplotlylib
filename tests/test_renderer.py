@@ -2224,3 +2224,34 @@ def test_quiver_on_polar_axes_warns_and_is_skipped(mixed):
         plotly_fig = mpl_to_plotly(fig)
 
     assert [trace.type for trace in plotly_fig.data] == (["scatter"] if mixed else [])
+
+
+@pytest.mark.parametrize("freq", ["h", "15min", "MS", "YS"])
+def test_quiver_pandas_time_series_axis_u_in_milliseconds(freq):
+    """Quiver arrows on a pandas time-series date x-axis compute u in
+    milliseconds from period ordinals rather than assuming matplotlib days."""
+    import pandas as pd
+    from matplotlylib.mpltools import pandas_period_ordinals_to_datetimes
+
+    index = pd.date_range("2020-01-01", periods=4, freq=freq)
+    fig, ax = plt.subplots()
+    pd.Series([1.0, 2.0, 1.5, 1.0], index=index).plot(ax=ax)
+    xdata = ax.lines[0].get_xdata()
+    ydata = ax.lines[0].get_ydata()
+    q = ax.quiver(xdata, ydata, [1.0, -1.0, 1.0, -1.0], [0.0, 0.0, 0.0, 0.0])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.xaxis.type == "date"
+    trace = _quiver_traces(plotly_fig)[0]
+    fmt = ax.get_xaxis().get_major_formatter()
+    for i in range(len(xdata)):
+        pivot_px = ax.transData.transform(q.get_offsets()[i])
+        tail_px, tip_px = _arrow_px(q, i)
+        tail = ax.transData.inverted().transform(pivot_px + tail_px)
+        tip = ax.transData.inverted().transform(pivot_px + tip_px)
+        tail_dt, tip_dt = pandas_period_ordinals_to_datetimes(
+            [tail[0], tip[0]], fmt.freq
+        )
+        expected_u = (tip_dt - tail_dt).total_seconds() * 1000
+        assert trace.u[i] == pytest.approx(expected_u, rel=1e-6, abs=1e-3)
