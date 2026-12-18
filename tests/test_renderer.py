@@ -1923,10 +1923,9 @@ def test_out_of_figure_and_degenerate_polar_add_axes():
     assert plotly_fig_empty.layout.margin.r == 0
 
 
-def test_subplot_title_and_offset_text_not_double_transformed():
-    """Subplot titles use their true display position (bottom of text bbox)
-    without double-applying ScaledTranslation padding, and composite-transform
-    text objects are transformed once."""
+def test_subplot_title_and_offset_text_positions():
+    """Subplot titles and offset-transformed text annotations match their
+    matplotlib display positions."""
     fig = plt.figure(figsize=(10, 4))
     sf_left, sf_right = fig.subfigures(1, 2)
     ax1 = sf_left.subplots(subplot_kw={"projection": "polar"})
@@ -1936,18 +1935,28 @@ def test_subplot_title_and_offset_text_not_double_transformed():
     ax2.plot([0, 1], [0.5, 1.0])
     ax2.set_title("Right Polar")
     fig.canvas.draw()
-    expected_y0 = ax1.title.get_window_extent().y0
+    expected_titles = {
+        ax.title.get_text(): (
+            ax.title.get_transform().transform(ax.title.get_position())[0],
+            ax.title.get_window_extent().y0,
+        )
+        for ax in (ax1, ax2)
+    }
 
     plotly_fig = mpl_to_plotly(fig)
 
     margin = plotly_fig.layout.margin
+    plot_width = plotly_fig.layout.width - (margin.l + margin.r)
     plot_height = plotly_fig.layout.height - (margin.t + margin.b)
+    assert len(plotly_fig.layout.annotations) == 2
     for ann in plotly_fig.layout.annotations:
-        px_y = margin.b + ann.y * plot_height
-        assert px_y == pytest.approx(expected_y0, abs=1.0)
+        expected_x, expected_y = expected_titles[ann.text]
+        assert margin.l + ann.x * plot_width == pytest.approx(expected_x, abs=1.0)
+        assert margin.b + ann.y * plot_height == pytest.approx(expected_y, abs=1.0)
+        assert ann.xanchor == "center"
         assert ann.yanchor == "bottom"
 
-    # Text with an explicit ScaledTranslation offset transform is transformed once
+    # Text positioned with an explicit ScaledTranslation offset transform
     fig2, ax = plt.subplots(figsize=(6, 4))
     ax.plot([0, 1], [0, 1])
     offset = transforms.ScaledTranslation(0, 20 / 72, fig2.dpi_scale_trans)
