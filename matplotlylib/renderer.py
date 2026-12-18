@@ -480,7 +480,6 @@ class PlotlyRenderer(Renderer):
                 getattr(tmpl_layout, self.current_3d_subplot).camera = camera
             else:
                 tmpl_layout[self.current_3d_subplot] = dict(camera=camera)
-        self.plotly_fig["layout"].plot_bgcolor = _export_color(props["axesbg"])
 
     def open_figure(self, fig, props):
         """Creates a new figure by beginning to fill out layout dict.

@@ -2395,3 +2395,20 @@ def test_plot3d_unconverted_artist_stays_off_preceding_2d_subplot(add_artist, wa
 
     assert [trace.type for trace in plotly_fig.data] == ["scatter", "scatter3d"]
     assert not plotly_fig.layout.annotations
+
+
+def test_plot3d_does_not_overwrite_2d_plot_bgcolor():
+    """A 3D subplot following a 2D subplot sets its own scene.bgcolor without
+    overwriting layout.plot_bgcolor from the 2D subplot."""
+    fig = plt.figure(figsize=(10, 4))
+    ax2d = fig.add_subplot(1, 2, 1)
+    ax2d.set_facecolor("lightyellow")
+    ax2d.plot([0, 1], [0, 1])
+    ax3d = fig.add_subplot(1, 2, 2, projection="3d")
+    ax3d.set_facecolor("lightblue")
+    ax3d.plot([0, 1], [0, 1], [0, 1])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.plot_bgcolor == "#FFFFE0"
+    assert plotly_fig.layout.scene.bgcolor == "#ADD8E6"
