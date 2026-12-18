@@ -2153,3 +2153,22 @@ def test_hexbin_date_xaxis():
     parsed = [datetime.datetime.fromisoformat(x) for x in all_xs]
     assert min(parsed) >= datetime.datetime(2022, 12, 20)
     assert max(parsed) <= datetime.datetime(2023, 2, 10)
+
+
+@pytest.mark.parametrize("hide_after_draw", [False, True])
+def test_hidden_hexbin_is_skipped(hide_after_draw):
+    """Hidden hexbins (visible=False at creation or via set_visible(False)
+    after drawing) are not exported."""
+    rng = np.random.default_rng(0)
+    x, y = rng.standard_normal(500), rng.standard_normal(500)
+    fig, ax = plt.subplots()
+    if hide_after_draw:
+        hb = ax.hexbin(x, y, gridsize=6)
+        fig.canvas.draw()
+        hb.set_visible(False)
+    else:
+        ax.hexbin(x, y, gridsize=6, visible=False)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 0

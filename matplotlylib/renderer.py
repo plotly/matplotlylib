@@ -1001,6 +1001,9 @@ class PlotlyRenderer(Renderer):
         in data coordinates, and bins with the same style share one filled
         trace with their hexagons separated by None."""
         mplobj = props["mplobj"]
+        if not mplobj.get_visible():
+            self.msg += "    Hexbin is hidden, not drawing\n"
+            return
         offsets = mplobj.get_offsets()
         if len(offsets) == 0:
             return
