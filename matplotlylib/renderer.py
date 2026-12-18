@@ -430,6 +430,7 @@ class PlotlyRenderer(Renderer):
                 range=[float(lim[0]), float(lim[1])],
                 showline=True,
                 linecolor=line_color,
+                showgrid=bool(getattr(ax, "_draw_grid", True)),
                 gridcolor=grid_color,
             )
             if axis_obj.get_scale() == "log":

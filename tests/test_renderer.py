@@ -2535,3 +2535,16 @@ def test_plot3d_grid_color():
     for axis in (styled_scene.xaxis, styled_scene.yaxis, styled_scene.zaxis):
         assert axis.gridcolor == "#CCCCCC"
     assert custom_scene.xaxis.gridcolor == "#FF0000"
+
+
+@pytest.mark.parametrize("grid_on", [True, False])
+def test_plot3d_grid_visibility(grid_on):
+    """3D scene axes export showgrid matching ax.grid(True/False)."""
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.plot([0, 1], [0, 1], [0, 1])
+    ax.grid(grid_on)
+
+    scene = mpl_to_plotly(fig).layout.scene
+    for axis in (scene.xaxis, scene.yaxis, scene.zaxis):
+        assert axis.showgrid is grid_on
