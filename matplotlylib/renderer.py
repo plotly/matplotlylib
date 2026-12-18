@@ -1494,11 +1494,17 @@ class PlotlyRenderer(Renderer):
             x_px, y_px = text_obj.get_transform().transform(
                 text_obj.get_unitless_position()
             )
-            x = min(max(float(x_px / self.plotly_fig["layout"]["width"]), 0.0), 1.0)
-            y = min(max(float(y_px / self.plotly_fig["layout"]["height"]), 0.0), 1.0)
             text = props["text"]
             if isinstance(text, str):
                 text = text.replace("\r\n", "\n").replace("\n", "<br>")
+            yanchor = mpltools.convert_va(props["style"]["valign"])
+            if isinstance(text, str) and "<br>" in text:
+                # Plotly layout.title stacks <br> lines downward from line 1,
+                # so anchor multiline titles by the top of their bounding box.
+                y_px = text_obj.get_window_extent().y1
+                yanchor = "top"
+            x = min(max(float(x_px / self.plotly_fig["layout"]["width"]), 0.0), 1.0)
+            y = min(max(float(y_px / self.plotly_fig["layout"]["height"]), 0.0), 1.0)
             self.plotly_fig["layout"]["title"] = go.layout.Title(
                 text=text,
                 font=dict(
@@ -1510,7 +1516,7 @@ class PlotlyRenderer(Renderer):
                 x=x,
                 y=y,
                 xanchor=props["style"]["halign"],
-                yanchor=mpltools.convert_va(props["style"]["valign"]),
+                yanchor=yanchor,
             )
 
     def draw_xlabel(self, **props):

@@ -2208,3 +2208,19 @@ def test_single_subplot_out_of_bounds_title_clamps_to_container():
     assert plotly_fig.layout.title.text == "High Title"
     assert 0.0 <= plotly_fig.layout.title.x <= 1.0
     assert 0.0 <= plotly_fig.layout.title.y <= 1.0
+
+
+def test_single_subplot_multiline_title_stays_above_axes():
+    """Multiline single-subplot title anchors at the top of its bounding box
+    so subsequent <br> lines do not spill below the top spine."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    ax_title = ax.set_title("Axes Title Line 1\nAxes Title Line 2")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    title = plotly_fig.layout.title
+    assert title.text == "Axes Title Line 1<br>Axes Title Line 2"
+    assert title.yanchor == "top"
+    bbox = ax_title.get_window_extent()
+    assert abs(title.y - bbox.y1 / plotly_fig.layout.height) < 1e-6
