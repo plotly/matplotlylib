@@ -2171,3 +2171,40 @@ def test_figtext_without_axes_converts():
     assert plotly_fig.layout.xaxis.visible is False
     assert plotly_fig.layout.yaxis.visible is False
     assert plotly_fig.layout.plot_bgcolor == "rgba(0,0,0,0)"
+
+
+def test_single_subplot_title_and_suptitle_do_not_overlap():
+    """Single-subplot ax.set_title is positioned at its matplotlib coordinates
+    so it sits cleanly below fig.suptitle instead of colliding in the top margin."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    ax_title = ax.set_title("Axes Title")
+    fig.suptitle("Figure Suptitle")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    title = plotly_fig.layout.title
+    assert title.text == "Axes Title"
+    assert (title.xref, title.yref) == ("container", "container")
+    assert (title.xanchor, title.yanchor) == ("center", "bottom")
+    x_px, y_px = ax_title.get_transform().transform(ax_title.get_unitless_position())
+    assert abs(title.x - x_px / plotly_fig.layout.width) < 1e-6
+    assert abs(title.y - y_px / plotly_fig.layout.height) < 1e-6
+
+    anns = {ann.text: ann for ann in plotly_fig.layout.annotations}
+    assert "Figure Suptitle" in anns
+    # suptitle top is at y_fig = 0.98; ax title baseline sits well below it
+    assert title.y < 0.95
+
+
+def test_single_subplot_out_of_bounds_title_clamps_to_container():
+    """Single-subplot title placed outside figure bounds is clamped to [0, 1]."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    ax.set_title("High Title", y=1.5)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.title.text == "High Title"
+    assert 0.0 <= plotly_fig.layout.title.x <= 1.0
+    assert 0.0 <= plotly_fig.layout.title.y <= 1.0

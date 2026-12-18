@@ -1490,12 +1490,28 @@ class PlotlyRenderer(Renderer):
             self.plotly_fig["layout"]["annotations"] += (annotation,)
         else:
             self.msg += "          Only one subplot found, adding as a plotly title\n"
-            self.plotly_fig["layout"]["title"] = props["text"]
-            title_font = dict(
-                size=props["style"]["fontsize"],
-                color=_export_color(props["style"]["color"]),
+            text_obj = props["mplobj"]
+            x_px, y_px = text_obj.get_transform().transform(
+                text_obj.get_unitless_position()
             )
-            self.plotly_fig["layout"]["title_font"] = title_font
+            x = min(max(float(x_px / self.plotly_fig["layout"]["width"]), 0.0), 1.0)
+            y = min(max(float(y_px / self.plotly_fig["layout"]["height"]), 0.0), 1.0)
+            text = props["text"]
+            if isinstance(text, str):
+                text = text.replace("\r\n", "\n").replace("\n", "<br>")
+            self.plotly_fig["layout"]["title"] = go.layout.Title(
+                text=text,
+                font=dict(
+                    size=props["style"]["fontsize"],
+                    color=_export_color(props["style"]["color"]),
+                ),
+                xref="container",
+                yref="container",
+                x=x,
+                y=y,
+                xanchor=props["style"]["halign"],
+                yanchor=mpltools.convert_va(props["style"]["valign"]),
+            )
 
     def draw_xlabel(self, **props):
         """Add an xaxis label to the current subplot in layout dictionary.
