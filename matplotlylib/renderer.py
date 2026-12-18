@@ -1370,19 +1370,16 @@ class PlotlyRenderer(Renderer):
             textangle = None
             if props["coordinates"] != "data" or self.current_is_polar:
                 self.msg += "        Text object isn't on cartesian 'data' axes\n"
-                if props["coordinates"] == "display":
-                    # the exporter already transformed the position to pixels
-                    x_px, y_px = props["position"]
-                else:
-                    x_px, y_px = (
-                        props["mplobj"].get_transform().transform(props["position"])
-                    )
+                text_obj = props["mplobj"]
+                x_px, y_px = text_obj.get_transform().transform(
+                    text_obj.get_unitless_position()
+                )
                 xanchor = props["style"]["halign"]  # no difference here!
                 yanchor = mpltools.convert_va(props["style"]["valign"])
                 if props["style"]["rotation"] % 360:
                     # rotated text is placed by the center of its rotated
                     # bounding box; plotly textangle is clockwise
-                    bbox = props["mplobj"].get_window_extent()
+                    bbox = text_obj.get_window_extent()
                     x_px = (bbox.x0 + bbox.x1) / 2
                     y_px = (bbox.y0 + bbox.y1) / 2
                     xanchor, yanchor = "center", "middle"
@@ -1407,8 +1404,9 @@ class PlotlyRenderer(Renderer):
                         "            Text object is outside "
                         "plotting area, making 'paper' reference.\n"
                     )
-                    x_px, y_px = (
-                        props["mplobj"].get_transform().transform(props["position"])
+                    text_obj = props["mplobj"]
+                    x_px, y_px = text_obj.get_transform().transform(
+                        text_obj.get_unitless_position()
                     )
                     x, y = mpltools.display_to_paper(
                         x_px, y_px, self.plotly_fig["layout"]

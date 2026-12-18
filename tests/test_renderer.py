@@ -1985,8 +1985,19 @@ def test_figtext_dark_background():
         lambda fig, ax: ax.transAxes,
         lambda fig, ax: fig.transFigure
         + transforms.ScaledTranslation(0.5, 0.25, fig.dpi_scale_trans),
+        lambda fig, ax: transforms.Affine2D().translate(0.2, 0.1) + fig.transFigure,
+        lambda fig, ax: (
+            transforms.BboxTransformTo(transforms.Bbox.from_bounds(0.5, 0.5, 0.4, 0.4))
+            + fig.transFigure
+        ),
     ],
-    ids=["transData", "transAxes", "transFigure_offset"],
+    ids=[
+        "transData",
+        "transAxes",
+        "transFigure_offset",
+        "offset_transFigure",
+        "bbox_transFigure",
+    ],
 )
 def test_figtext_other_transforms_position(make_transform):
     """Figure texts with axes or offset transforms are placed at their anchor point."""
@@ -1995,6 +2006,41 @@ def test_figtext_other_transforms_position(make_transform):
     fig, ax = plt.subplots()
     ax.plot([0, 10], [0, 10])
     text = fig.text(0.2, 0.8, "anchored", transform=make_transform(fig, ax))
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    ann = plotly_fig.layout.annotations[0]
+    x_px, y_px = text.get_transform().transform(text.get_position())
+    expected = display_to_paper(x_px, y_px, plotly_fig.layout)
+    assert (ann.xref, ann.yref) == ("paper", "paper")
+    assert abs(ann.x - expected[0]) < 1e-6
+    assert abs(ann.y - expected[1]) < 1e-6
+
+
+@pytest.mark.parametrize(
+    "pos, make_transform",
+    [
+        (
+            (0.2, 0.3),
+            lambda ax: transforms.Affine2D().translate(0.2, 0.2) + ax.transAxes,
+        ),
+        (
+            (9.5, 5.0),
+            lambda ax: transforms.Affine2D().translate(0.7, 0.5) + ax.transData,
+        ),
+    ],
+    ids=["offset_transAxes", "offset_transData_outside"],
+)
+def test_ax_text_precomposed_transforms_position(pos, make_transform):
+    """Axes texts with pre-composed transforms ending in transAxes or out-of-bounds
+    transData are not double-transformed when converted to paper coordinates."""
+    from matplotlylib.mpltools import display_to_paper
+
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    ax.set_xlim(0, 10)
+    ax.set_ylim(0, 10)
+    text = ax.text(pos[0], pos[1], "shifted", transform=make_transform(ax))
 
     plotly_fig = mpl_to_plotly(fig)
 
