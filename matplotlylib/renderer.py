@@ -87,10 +87,13 @@ def _scene_camera(ax):
     up = _roll_to_vertical(up, vertical_axis)
     # the eye distance keeps the whole default box in view
     distance = 1.65 * math.sqrt(3)
-    return dict(
+    camera = dict(
         eye=dict(zip("xyz", (distance * c for c in view))),
         up=dict(zip("xyz", up)),
     )
+    if math.isinf(getattr(ax, "_focal_length", 1)):
+        camera["projection"] = dict(type="orthographic")
+    return camera
 
 
 def _per_path(values, i, default):

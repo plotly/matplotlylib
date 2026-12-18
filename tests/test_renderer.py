@@ -2605,3 +2605,26 @@ def test_plot3d_tick_font_size():
     assert scene.xaxis.tickfont.size == 12
     assert scene.yaxis.tickfont.size == 18
     assert scene.zaxis.tickfont.size == 14
+
+
+def test_plot3d_orthographic_projection():
+    """ax.set_proj_type('ortho') exports an orthographic scene camera
+    projection, while perspective leaves projection unset."""
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.plot([0, 1], [0, 1], [0, 1])
+    ax.set_proj_type("ortho")
+
+    ortho_fig = mpl_to_plotly(fig)
+    assert ortho_fig.layout.scene.camera.projection.type == "orthographic"
+    assert (
+        ortho_fig.layout.template.layout.scene.camera.projection.type == "orthographic"
+    )
+
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.plot([0, 1], [0, 1], [0, 1])
+    ax.set_proj_type("persp")
+
+    persp_fig = mpl_to_plotly(fig)
+    assert persp_fig.layout.scene.camera.projection.type is None
