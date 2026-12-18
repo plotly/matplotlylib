@@ -226,7 +226,7 @@ class Exporter(object):
     def draw_text(self, ax, text, force_trans=None, text_type=None):
         """Process a matplotlib text object and call renderer.draw_text"""
         content = text.get_text()
-        if content:
+        if content and text.get_visible():
             transform = text.get_transform()
             position = text.get_position()
             fig = (

@@ -2130,3 +2130,19 @@ def test_figtext_multiline_converts_newlines_to_br():
     assert anns["Velocity<br>(m/s)"].textangle == -90
     assert "A<br>B<br>C" in anns
     assert anns["A<br>B<br>C"].align == "right"
+
+
+def test_hidden_figtext_is_skipped():
+    """Text objects with visible=False are not exported as annotations."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    fig.text(0.5, 0.5, "hidden figtext", visible=False)
+    fig.suptitle("hidden suptitle").set_visible(False)
+    fig.supxlabel("hidden supxlabel").set_visible(False)
+    fig.supylabel("hidden supylabel").set_visible(False)
+    ax.text(0.5, 0.5, "hidden axtext", visible=False)
+    fig.text(0.5, 0.3, "visible figtext")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert [ann.text for ann in plotly_fig.layout.annotations] == ["visible figtext"]
