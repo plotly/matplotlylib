@@ -2211,8 +2211,8 @@ def test_single_subplot_out_of_bounds_title_clamps_to_container():
 
 
 def test_single_subplot_multiline_title_stays_above_axes():
-    """Multiline single-subplot title anchors at the top of its bounding box
-    so subsequent <br> lines do not spill below the top spine."""
+    """Multiline single-subplot title shifts line 1 up by Plotly's 1.3*fontsize
+    line step so the last line's baseline sits at the matplotlib title baseline."""
     fig, ax = plt.subplots()
     ax.plot([0, 1], [0, 1])
     ax_title = ax.set_title("Axes Title Line 1\nAxes Title Line 2")
@@ -2221,6 +2221,7 @@ def test_single_subplot_multiline_title_stays_above_axes():
 
     title = plotly_fig.layout.title
     assert title.text == "Axes Title Line 1<br>Axes Title Line 2"
-    assert title.yanchor == "top"
-    bbox = ax_title.get_window_extent()
-    assert abs(title.y - bbox.y1 / plotly_fig.layout.height) < 1e-6
+    assert title.yanchor == "bottom"
+    _, y_px = ax_title.get_transform().transform(ax_title.get_unitless_position())
+    expected_y = (y_px + 1.3 * ax_title.get_size()) / plotly_fig.layout.height
+    assert abs(title.y - expected_y) < 1e-6

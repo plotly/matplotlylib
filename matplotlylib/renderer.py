@@ -1499,10 +1499,15 @@ class PlotlyRenderer(Renderer):
                 text = text.replace("\r\n", "\n").replace("\n", "<br>")
             yanchor = mpltools.convert_va(props["style"]["valign"])
             if isinstance(text, str) and "<br>" in text:
-                # Plotly layout.title stacks <br> lines downward from line 1,
-                # so anchor multiline titles by the top of their bounding box.
-                y_px = text_obj.get_window_extent().y1
-                yanchor = "top"
+                # Plotly layout.title ignores yanchor on multiline <br> text
+                # and always places line 1's baseline at y, stepping downward
+                # by 1.3 * fontsize per extra line.
+                n_extra_lines = text.count("<br>")
+                fontsize = props["style"]["fontsize"]
+                if yanchor == "bottom":
+                    y_px += n_extra_lines * 1.3 * fontsize
+                elif yanchor == "middle":
+                    y_px += (n_extra_lines * 1.3 / 2) * fontsize
             x = min(max(float(x_px / self.plotly_fig["layout"]["width"]), 0.0), 1.0)
             y = min(max(float(y_px / self.plotly_fig["layout"]["height"]), 0.0), 1.0)
             self.plotly_fig["layout"]["title"] = go.layout.Title(
