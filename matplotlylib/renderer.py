@@ -13,6 +13,7 @@ import warnings
 import matplotlib.patches as mpatches
 from matplotlib import lines as mlines
 from matplotlib import colors as mcolors
+from matplotlib import ticker as mticker
 from matplotlib import transforms
 import numpy as np
 import plotly.graph_objs as go
@@ -407,9 +408,10 @@ class PlotlyRenderer(Renderer):
             grid_color = _export_color(
                 mcolors.to_rgba(axis_obj._axinfo["grid"]["color"])
             )
+            ticklabels = axis_obj.get_ticklabels()
             tick_color = (
-                _export_color(mcolors.to_rgba(axis_obj.get_ticklabels()[0].get_color()))
-                if axis_obj.get_ticklabels()
+                _export_color(mcolors.to_rgba(ticklabels[0].get_color()))
+                if ticklabels
                 else None
             )
             fc = axis_obj.pane.get_facecolor()
@@ -451,6 +453,17 @@ class PlotlyRenderer(Renderer):
                 d["title"] = dict(text="")
             if tick_color:
                 d["tickfont"] = dict(color=tick_color)
+            locator = axis_obj.get_major_locator()
+            formatter = axis_obj.get_major_formatter()
+            if not any(t.get_visible() and t.get_text() for t in ticklabels):
+                d["showticklabels"] = False
+                if isinstance(locator, mticker.FixedLocator):
+                    d["tickvals"] = [float(t) for t in axis_obj.get_majorticklocs()]
+            elif isinstance(formatter, (mticker.FixedFormatter, mticker.FuncFormatter)):
+                d["tickvals"] = [float(t) for t in axis_obj.get_majorticklocs()]
+                d["ticktext"] = [t.get_text() for t in ticklabels]
+            elif isinstance(locator, mticker.FixedLocator):
+                d["tickvals"] = [float(t) for t in axis_obj.get_majorticklocs()]
             d["backgroundcolor"] = pane_color
             d["showbackground"] = show_bg
             # Axes3D keeps its 3D axis on/off state in _axis3don

@@ -2548,3 +2548,45 @@ def test_plot3d_grid_visibility(grid_on):
     scene = mpl_to_plotly(fig).layout.scene
     for axis in (scene.xaxis, scene.yaxis, scene.zaxis):
         assert axis.showgrid is grid_on
+
+
+def test_plot3d_custom_ticks_and_labels():
+    """Custom 3D tick locations and formatted labels export as tickvals and
+    ticktext on the plotly scene axes."""
+    from matplotlib import ticker
+
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.plot([0, 1], [0, 1], [0, 1])
+    ax.set_xticks([0, 0.5, 1])
+    ax.set_yticks([0, 0.5, 1], ["low", "mid", "high"])
+    ax.set_zticks([0, 1])
+    ax.zaxis.set_major_formatter(
+        ticker.FuncFormatter(lambda v, _: "{0:.0f}m".format(v))
+    )
+
+    scene = mpl_to_plotly(fig).layout.scene
+    assert scene.xaxis.tickvals == (0.0, 0.5, 1.0)
+    assert scene.xaxis.ticktext is None
+    assert scene.yaxis.tickvals == (0.0, 0.5, 1.0)
+    assert scene.yaxis.ticktext == ("low", "mid", "high")
+    assert scene.zaxis.tickvals == (0.0, 1.0)
+    assert scene.zaxis.ticktext == ("0m", "1m")
+
+
+def test_plot3d_hidden_tick_labels():
+    """Clearing or hiding 3D tick labels exports showticklabels=False, and
+    empty tick lists also export empty tickvals."""
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.plot([0, 1], [0, 1], [0, 1])
+    ax.set_xticklabels([])
+    ax.tick_params(axis="y", labelleft=False)
+    ax.set_zticks([])
+
+    scene = mpl_to_plotly(fig).layout.scene
+    assert scene.xaxis.showticklabels is False
+    assert scene.xaxis.tickvals is None
+    assert scene.yaxis.showticklabels is False
+    assert scene.zaxis.showticklabels is False
+    assert scene.zaxis.tickvals == ()
