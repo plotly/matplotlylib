@@ -2332,3 +2332,79 @@ def test_quiver_with_legend_label():
     unlabeled = [t for t in traces if t.name is None]
     assert len(unlabeled) == 1
     assert unlabeled[0].showlegend is False
+
+
+def test_quiverkey_converts():
+    """ax.quiverkey converts its arrow to a paper-referenced path shape and
+    its label to a paper-referenced annotation."""
+    from matplotlylib import mpltools
+
+    X, Y = np.meshgrid(np.arange(0, 3), np.arange(0, 3))
+    fig, ax = plt.subplots()
+    q = ax.quiver(X, Y, np.ones_like(X), np.zeros_like(Y))
+    qk = ax.quiverkey(q, 0.85, 0.92, 1, "1 m/s", labelpos="E", color="red")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.shapes) == 1
+    shape = plotly_fig.layout.shapes[0]
+    assert shape.type == "path"
+    assert shape.xref == "paper"
+    assert shape.yref == "paper"
+    assert shape.fillcolor == "rgba(255,0,0,1.0)"
+    assert shape.path.startswith("M ") and shape.path.endswith(" Z")
+
+    assert len(plotly_fig.layout.annotations) == 1
+    ann = plotly_fig.layout.annotations[0]
+    assert ann.text == "1 m/s"
+    assert ann.xref == "paper"
+    assert ann.yref == "paper"
+    assert ann.xanchor == "left"
+    assert ann.yanchor == "middle"
+    exp_x, exp_y = mpltools.display_to_paper(*qk.text.get_position(), plotly_fig.layout)
+    assert ann.x == pytest.approx(exp_x, abs=1e-6)
+    assert ann.y == pytest.approx(exp_y, abs=1e-6)
+
+
+@pytest.mark.parametrize(
+    "labelpos, coordinates, pos, xanchor, yanchor",
+    [
+        ("N", "axes", (0.85, 1.05), "center", "bottom"),
+        ("S", "figure", (0.5, 0.95), "center", "top"),
+        ("W", "data", (1.5, 1.5), "right", "middle"),
+        ("E", "inches", (5.0, 4.0), "left", "middle"),
+    ],
+)
+def test_quiverkey_labelpos_and_coordinates(
+    labelpos, coordinates, pos, xanchor, yanchor
+):
+    """QuiverKey converts across all labelpos and coordinate modes, including
+    keys placed outside the axes box."""
+    fig, ax = plt.subplots()
+    q = ax.quiver([0, 1, 2], [0, 1, 2], [1, 1, 1], [0, 0, 0])
+    ax.quiverkey(
+        q, pos[0], pos[1], 1, "1 m/s", labelpos=labelpos, coordinates=coordinates
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.shapes) == 1
+    assert plotly_fig.layout.shapes[0].type == "path"
+    assert len(plotly_fig.layout.annotations) == 1
+    ann = plotly_fig.layout.annotations[0]
+    assert ann.text == "1 m/s"
+    assert ann.xanchor == xanchor
+    assert ann.yanchor == yanchor
+
+
+def test_hidden_quiverkey_is_skipped():
+    """A hidden QuiverKey (set_visible(False)) is not exported."""
+    fig, ax = plt.subplots()
+    q = ax.quiver([0, 1], [0, 1], [1, 1], [0, 0])
+    qk = ax.quiverkey(q, 0.85, 0.92, 1, "1 m/s")
+    qk.set_visible(False)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.shapes == ()
+    assert plotly_fig.layout.annotations == ()

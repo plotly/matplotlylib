@@ -10,6 +10,7 @@ import io
 from . import utils
 
 import matplotlib
+import matplotlib.quiver
 from matplotlib import transforms
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 
@@ -135,6 +136,10 @@ class Exporter(object):
                 # TODO: process other artists
                 if isinstance(artist, matplotlib.text.Text):
                     self.draw_text(ax, artist)
+                elif isinstance(artist, matplotlib.quiver.QuiverKey):
+                    if artist.get_visible():
+                        self.draw_collection(ax, artist.vector, mplobj=artist)
+                        self.draw_text(ax, artist.text)
             for patch in ax.patches:
                 self.draw_patch(ax, patch)
             for collection in ax.collections:
@@ -242,7 +247,12 @@ class Exporter(object):
         )
 
     def draw_collection(
-        self, ax, collection, force_pathtrans=None, force_offsettrans=None
+        self,
+        ax,
+        collection,
+        force_pathtrans=None,
+        force_offsettrans=None,
+        mplobj=None,
     ):
         """Process a matplotlib collection and call renderer.draw_collection"""
         (transform, transOffset, offsets, paths) = collection._prepare_points()
@@ -309,7 +319,7 @@ class Exporter(object):
             offset_coordinates=offset_coords,
             offset_order=offset_order,
             styles=styles,
-            mplobj=collection,
+            mplobj=collection if mplobj is None else mplobj,
         )
 
     def draw_image(self, ax, image):

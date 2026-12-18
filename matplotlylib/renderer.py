@@ -955,7 +955,10 @@ class PlotlyRenderer(Renderer):
 
         """
         self.msg += "    Attempting to draw a path collection\n"
-        if isinstance(props["mplobj"], mquiver.Quiver) and props["mplobj"].pivot in (
+        if isinstance(props["mplobj"], mquiver.QuiverKey):
+            self.msg += "    Drawing a quiver key as a layout shape\n"
+            self._draw_quiverkey(props)
+        elif isinstance(props["mplobj"], mquiver.Quiver) and props["mplobj"].pivot in (
             "tail",
             "middle",
             "tip",
@@ -1233,6 +1236,76 @@ class PlotlyRenderer(Renderer):
                 )
             )
         self.msg += "    Heck yeah, I drew that quiver\n"
+
+    def _draw_quiverkey(self, props):
+        """Draw a matplotlib QuiverKey arrow as a paper-referenced path shape
+        so it keeps its exact pixel length and works inside or outside the axes."""
+        if not props["mplobj"].get_visible():
+            self.msg += "    QuiverKey is hidden, not drawing\n"
+            return
+        if not props["paths"] or not len(props["offsets"]):
+            return
+        verts = np.asarray(props["paths"][0][0], dtype=float)
+        pivot = np.asarray(props["offsets"][0], dtype=float)
+        if (
+            len(verts) < 3
+            or not np.all(np.isfinite(verts))
+            or not np.all(np.isfinite(pivot))
+        ):
+            return
+        ax = self.current_mpl_ax
+        pivot_trans = {
+            "data": ax.transData,
+            "axes": ax.transAxes,
+            "figure": ax.figure.transFigure,
+            "display": transforms.IdentityTransform(),
+        }[props["offset_coordinates"]]
+        pivot_px = np.asarray(pivot_trans.transform(pivot), dtype=float)
+        if not np.all(np.isfinite(pivot_px)):
+            return
+        facecolors = mpltools.convert_rgba_array(props["styles"]["facecolor"])
+        face_rgba = np.asarray(props["styles"]["facecolor"], dtype=float).reshape(-1, 4)
+        edgecolors = mpltools.convert_rgba_array(props["styles"]["edgecolor"])
+        edge_rgba = np.asarray(props["styles"]["edgecolor"], dtype=float).reshape(-1, 4)
+        linewidths = np.atleast_1d(props["styles"]["linewidth"])
+        linestyles = props["styles"].get("linestyle")
+        has_face = _per_path(face_rgba, 0, (0, 0, 0, 0))[3] > 0
+        lw = float(_per_path(linewidths, 0, 0))
+        has_edge = lw > 0 and _per_path(edge_rgba, 0, (0, 0, 0, 0))[3] > 0
+        if not has_face and not has_edge:
+            return
+        paper_pts = [
+            mpltools.display_to_paper(
+                pivot_px[0] + v[0], pivot_px[1] + v[1], self.plotly_fig["layout"]
+            )
+            for v in verts
+        ]
+        path_str = (
+            "M " + " L ".join(f"{px:.6f},{py:.6f}" for px, py in paper_pts) + " Z"
+        )
+        shape = go.layout.Shape(
+            type="path",
+            path=path_str,
+            xref="paper",
+            yref="paper",
+            fillcolor=(
+                _per_path(facecolors, 0, "rgba(0,0,0,0)")
+                if has_face
+                else "rgba(0,0,0,0)"
+            ),
+            line=go.layout.shape.Line(
+                color=(
+                    _per_path(edgecolors, 0, "rgba(0,0,0,0)")
+                    if has_edge
+                    else "rgba(0,0,0,0)"
+                ),
+                width=lw if has_edge else 0,
+                dash=_convert_collection_dash(_per_path(linestyles, 0, None)),
+            ),
+            layer="above",
+        )
+        self.plotly_fig["layout"]["shapes"] += (shape,)
+        self.msg += "    Heck yeah, I drew that quiver key\n"
 
     def _draw_filled_path_collection(self, props):
         """Draw a path collection (e.g. violin plot bodies) as filled polygons."""
