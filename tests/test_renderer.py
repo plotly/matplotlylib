@@ -2357,3 +2357,36 @@ def test_title_font_weight_and_style():
     assert anns["Semibold Oblique"].font.style == "italic"
     assert anns["Plain Subplot"].font.weight is None
     assert anns["Plain Subplot"].font.style is None
+
+
+def test_multi_subplot_titles_position_multiline_and_alignment():
+    """Multi-subplot titles do not double-transform pad, convert newlines to <br>,
+    and preserve horizontal/vertical alignment."""
+    from matplotlylib.mpltools import display_to_paper
+
+    fig, (ax1, ax2) = plt.subplots(1, 2)
+    ax1.plot([0, 1], [0, 1])
+    ax2.plot([0, 1], [1, 0])
+    t1 = ax1.set_title("Sine Wave\n(radians)")
+    t2 = ax2.set_title("Cosine Wave", pad=15, ha="left", va="top")
+    fig.suptitle("Trigonometric Functions")
+
+    plotly_fig = mpl_to_plotly(fig)
+    anns = {ann.text: ann for ann in plotly_fig.layout.annotations}
+
+    assert "Sine Wave<br>(radians)" in anns
+    ann1 = anns["Sine Wave<br>(radians)"]
+    x1_px, y1_px = t1.get_transform().transform(t1.get_unitless_position())
+    exp1_x, exp1_y = display_to_paper(x1_px, y1_px, plotly_fig.layout)
+    assert abs(ann1.x - exp1_x) < 1e-6
+    assert abs(ann1.y - exp1_y) < 1e-6
+    assert (ann1.xanchor, ann1.yanchor) == ("center", "bottom")
+    assert ann1.align == "center"
+
+    ann2 = anns["Cosine Wave"]
+    x2_px, y2_px = t2.get_transform().transform(t2.get_unitless_position())
+    exp2_x, exp2_y = display_to_paper(x2_px, y2_px, plotly_fig.layout)
+    assert abs(ann2.x - exp2_x) < 1e-6
+    assert abs(ann2.y - exp2_y) < 1e-6
+    assert (ann2.xanchor, ann2.yanchor) == ("left", "top")
+    assert ann2.align == "left"

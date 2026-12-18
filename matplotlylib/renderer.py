@@ -1491,12 +1491,21 @@ class PlotlyRenderer(Renderer):
 
         """
         self.msg += "        Attempting to draw a title\n"
+        text_obj = props["mplobj"]
+        x_px, y_px = text_obj.get_transform().transform(
+            text_obj.get_unitless_position()
+        )
+        text = props["text"]
+        if isinstance(text, str):
+            text = text.replace("\r\n", "\n").replace("\n", "<br>")
+        xanchor = props["style"]["halign"]
+        yanchor = mpltools.convert_va(props["style"]["valign"])
         if len(self.mpl_fig.axes) > 1:
             self.msg += "          More than one subplot, adding title as annotation\n"
-            x_px, y_px = props["mplobj"].get_transform().transform(props["position"])
             x, y = mpltools.display_to_paper(x_px, y_px, self.plotly_fig["layout"])
+            align = text_obj._multialignment or xanchor
             annotation = go.layout.Annotation(
-                text=props["text"],
+                text=text,
                 font=go.layout.annotation.Font(
                     color=_export_color(props["style"]["color"]),
                     size=props["style"]["fontsize"],
@@ -1509,21 +1518,14 @@ class PlotlyRenderer(Renderer):
                 yref="paper",
                 x=x,
                 y=y,
-                xanchor="center",
-                yanchor="bottom",
+                align=align,
+                xanchor=xanchor,
+                yanchor=yanchor,
                 showarrow=False,  # no arrow for a title!
             )
             self.plotly_fig["layout"]["annotations"] += (annotation,)
         else:
             self.msg += "          Only one subplot found, adding as a plotly title\n"
-            text_obj = props["mplobj"]
-            x_px, y_px = text_obj.get_transform().transform(
-                text_obj.get_unitless_position()
-            )
-            text = props["text"]
-            if isinstance(text, str):
-                text = text.replace("\r\n", "\n").replace("\n", "<br>")
-            yanchor = mpltools.convert_va(props["style"]["valign"])
             if isinstance(text, str) and "<br>" in text:
                 # Plotly layout.title ignores yanchor on multiline <br> text
                 # and always places line 1's baseline at y, stepping downward
@@ -1550,7 +1552,7 @@ class PlotlyRenderer(Renderer):
                 yref="container",
                 x=x,
                 y=y,
-                xanchor=props["style"]["halign"],
+                xanchor=xanchor,
                 yanchor=yanchor,
             )
 
