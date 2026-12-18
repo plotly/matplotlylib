@@ -933,9 +933,11 @@ class PlotlyRenderer(Renderer):
         ax = props["mplobj"].axes
         x_left, x_right = ax.get_xlim()
         y_bottom, y_top = ax.get_ylim()
-        if ax.get_xscale() == "log":
+        xaxis = self.plotly_fig["layout"]["xaxis{0}".format(self.axis_ct)]
+        yaxis = self.plotly_fig["layout"]["yaxis{0}".format(self.axis_ct)]
+        if xaxis["type"] == "log":
             x_left, x_right = math.log10(x_left), math.log10(x_right)
-        if ax.get_yscale() == "log":
+        if yaxis["type"] == "log":
             y_bottom, y_top = math.log10(y_bottom), math.log10(y_top)
         if self.x_is_mpl_date:
             x, x_end = self._convert_x_dates([x_left, x_right])

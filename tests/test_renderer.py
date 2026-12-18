@@ -2359,3 +2359,34 @@ def test_imshow_on_pandas_time_series_date_x_axis(freq, expected_end):
         - datetime.datetime.fromisoformat(img.x)
     ).total_seconds() * 1000
     assert img.sizex == pytest.approx(expected_ms)
+
+
+def test_imshow_on_non_base10_log_axes():
+    """Non-base-10 log axes stay logarithmic in plotly (range and image in
+    log10 units) with matplotlib's base-specific tick labels."""
+    fig, ax = plt.subplots()
+    ax.imshow(
+        np.random.rand(6, 8),
+        extent=(1, 16, 1, np.e**3),
+        origin="lower",
+        aspect="auto",
+    )
+    ax.set_xscale("log", base=2)
+    ax.set_yscale("log", base=np.e)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.xaxis.type == "log"
+    assert plotly_fig.layout.yaxis.type == "log"
+    assert list(plotly_fig.layout.xaxis.range) == pytest.approx([0, np.log10(16)])
+    assert list(plotly_fig.layout.yaxis.range) == pytest.approx([0, np.log10(np.e**3)])
+    assert "2<sup>0</sup>" in plotly_fig.layout.xaxis.ticktext
+    assert "2<sup>4</sup>" in plotly_fig.layout.xaxis.ticktext
+    assert any(
+        label.endswith("<sup>3</sup>") for label in plotly_fig.layout.yaxis.ticktext
+    )
+    img = plotly_fig.layout.images[0]
+    assert img.x == pytest.approx(0)
+    assert img.sizex == pytest.approx(np.log10(16))
+    assert img.y == pytest.approx(np.log10(np.e**3))
+    assert img.sizey == pytest.approx(np.log10(np.e**3))
