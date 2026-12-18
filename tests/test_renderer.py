@@ -1952,7 +1952,12 @@ def test_subplot_title_and_offset_text_positions():
     for ann in plotly_fig.layout.annotations:
         expected_x, expected_y = expected_titles[ann.text]
         assert margin.l + ann.x * plot_width == pytest.approx(expected_x, abs=1.0)
-        assert margin.b + ann.y * plot_height == pytest.approx(expected_y, abs=1.0)
+        assert ann.y == pytest.approx(1.0, abs=1e-2)
+        assert margin.b + ann.y * plot_height + (ann.yshift or 0.0) == pytest.approx(
+            expected_y, abs=1.0
+        )
+        # Pixel offset stays inside top margin even when rendered at a taller height
+        assert (ann.yshift or 0.0) < margin.t
         assert ann.xanchor == "center"
         assert ann.yanchor == "bottom"
 

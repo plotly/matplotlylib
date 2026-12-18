@@ -1487,7 +1487,19 @@ class PlotlyRenderer(Renderer):
             title_obj = props["mplobj"]
             x_px, _ = title_obj.get_transform().transform(title_obj.get_position())
             y_px = title_obj.get_window_extent().y0
-            x, y = mpltools.display_to_paper(x_px, y_px, self.plotly_fig["layout"])
+            ax_bbox = self.current_mpl_ax.bbox
+            if y_px > ax_bbox.y1:
+                anchor_y_px = ax_bbox.y1
+                yshift = float(y_px - ax_bbox.y1)
+            elif y_px < ax_bbox.y0:
+                anchor_y_px = ax_bbox.y0
+                yshift = float(y_px - ax_bbox.y0)
+            else:
+                anchor_y_px = y_px
+                yshift = None
+            x, y = mpltools.display_to_paper(
+                x_px, anchor_y_px, self.plotly_fig["layout"]
+            )
             annotation = go.layout.Annotation(
                 text=props["text"],
                 font=go.layout.annotation.Font(
@@ -1498,6 +1510,7 @@ class PlotlyRenderer(Renderer):
                 yref="paper",
                 x=x,
                 y=y,
+                yshift=yshift,
                 xanchor="center",
                 yanchor="bottom",
                 showarrow=False,  # no arrow for a title!
