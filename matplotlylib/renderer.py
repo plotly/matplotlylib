@@ -955,11 +955,13 @@ class PlotlyRenderer(Renderer):
 
         """
         self.msg += "    Attempting to draw a path collection\n"
+        mplobj = props["mplobj"]
         if (
-            isinstance(props["mplobj"], mcollections.PolyCollection)
+            isinstance(mplobj, mcollections.PolyCollection)
             and len(props["paths"]) == 1
-            and len(props["offsets"]) > 1
-            and len(props["styles"]["facecolor"]) == len(props["offsets"])
+            and isinstance(
+                mplobj.get_offset_transform(), transforms.AffineDeltaTransform
+            )
         ):
             self.msg += "    Drawing a hexbin as hexagon polygons\n"
             self._draw_hexbin(props)
@@ -999,6 +1001,9 @@ class PlotlyRenderer(Renderer):
         in data coordinates, and bins with the same style share one filled
         trace with their hexagons separated by None."""
         mplobj = props["mplobj"]
+        offsets = mplobj.get_offsets()
+        if len(offsets) == 0:
+            return
         transData = self.current_mpl_ax.transData
         facecolors = mpltools.convert_rgba_array(props["styles"]["facecolor"])
         edgecolors = props["styles"]["edgecolor"]
@@ -1011,7 +1016,7 @@ class PlotlyRenderer(Renderer):
         hexagon = transData.transform(mplobj.get_paths()[0].vertices)
         # the offset transform maps the offsets (log10 values on log axes)
         # to pixel displacements of the hexagon
-        displacements = mplobj.get_offset_transform().transform(mplobj.get_offsets())
+        displacements = mplobj.get_offset_transform().transform(offsets)
 
         groups = {}
         for i, displacement in enumerate(displacements):

@@ -2078,3 +2078,52 @@ def test_hexbin_polygons_without_edges_have_no_outline():
 
     for trace in plotly_fig.data:
         assert trace.line.width == 0
+
+
+@pytest.mark.parametrize("scale", [None, "xscale", "yscale"])
+def test_hexbin_single_bin_matches_the_hexagon(scale, recwarn):
+    """A hexbin filtered down to a single bin (e.g. via mincnt) still converts
+    to that hexagon at its offset on both linear and log axes."""
+    kwargs = {"gridsize": 5, "mincnt": 10}
+    if scale is not None:
+        kwargs[scale] = "log"
+    x = np.concatenate([[1.0], np.full(50, 10.0)])
+    y = np.concatenate([[1.0], np.full(50, 20.0)])
+    fig, ax = plt.subplots()
+    hb = ax.hexbin(x, y, **kwargs)
+    assert hb.get_offsets().shape[0] == 1
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert not any("out of this world" in str(w.message) for w in recwarn)
+    polygons = _hexbin_polygons(plotly_fig)
+    expected = _expected_hexbin_polygons(
+        hb, xlog=scale == "xscale", ylog=scale == "yscale"
+    )
+    assert len(polygons) == 1
+    fillcolor, vertices = polygons[0]
+    rgba = hb.get_facecolors()[0]
+    assert fillcolor == "rgba({},{},{},{})".format(
+        *(int(c * 255) for c in rgba[:3]), rgba[3]
+    )
+    assert np.allclose(vertices, expected[0], rtol=1e-9)
+
+
+@pytest.mark.parametrize("scale", [None, "xscale", "yscale"])
+def test_hexbin_zero_bins_draws_nothing(scale, recwarn):
+    """A hexbin whose mincnt leaves zero bins produces no traces and no
+    path-collection warning."""
+    rng = np.random.default_rng(0)
+    x = 10 ** rng.uniform(0, 3, 200)
+    y = 10 ** rng.uniform(0, 3, 200)
+    kwargs = {"gridsize": 5, "mincnt": 1000}
+    if scale is not None:
+        kwargs[scale] = "log"
+    fig, ax = plt.subplots()
+    hb = ax.hexbin(x, y, **kwargs)
+    assert hb.get_offsets().shape[0] == 0
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert not any("out of this world" in str(w.message) for w in recwarn)
+    assert len(plotly_fig.data) == 0
