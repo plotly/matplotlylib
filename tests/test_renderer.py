@@ -2076,3 +2076,38 @@ def test_figtext_rotation_converts():
         assert (ann.xanchor, ann.yanchor) == ("center", "middle")
         assert abs(ann.x - x) < 1e-6
         assert abs(ann.y - y) < 1e-6
+
+
+@pytest.mark.parametrize(
+    "mpl_va, expected_yanchor",
+    [
+        ("top", "top"),
+        ("bottom", "bottom"),
+        ("baseline", "bottom"),
+        ("center", "middle"),
+        ("center_baseline", "middle"),
+    ],
+)
+def test_figtext_vertical_alignment_sets_yanchor(mpl_va, expected_yanchor):
+    """All matplotlib vertical alignment modes map to explicit plotly yanchors."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    fig.text(0.5, 0.89, "aligned", ha="center", va=mpl_va)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    ann = plotly_fig.layout.annotations[0]
+    assert ann.yanchor == expected_yanchor
+
+
+def test_supxlabel_sets_bottom_yanchor():
+    """supxlabel (which defaults to va='bottom') exports with yanchor='bottom'."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    fig.supxlabel("x label")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    ann = plotly_fig.layout.annotations[0]
+    assert ann.text == "x label"
+    assert ann.yanchor == "bottom"

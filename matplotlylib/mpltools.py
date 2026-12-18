@@ -682,4 +682,10 @@ SYMBOL_MAP = {
     "d": "diamond",
 }
 
-VA_MAP = {"center": "middle", "baseline": "bottom", "top": "top"}
+VA_MAP = {
+    "center": "middle",
+    "center_baseline": "middle",
+    "baseline": "bottom",
+    "bottom": "bottom",
+    "top": "top",
+}
