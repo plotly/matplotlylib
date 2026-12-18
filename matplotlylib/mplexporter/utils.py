@@ -140,6 +140,12 @@ def get_path_style(path, fill=True):
         style["facecolor"] = "none"
     style["edgewidth"] = path.get_linewidth()
     style["dasharray"] = get_dasharray(path)
+    style["hatch"] = path.get_hatch()
+    style["hatchcolor"] = export_color(
+        path.get_hatchcolor()
+        if hasattr(path, "get_hatchcolor")
+        else path.get_edgecolor()
+    )
     style["zorder"] = path.get_zorder()
     return style
 
@@ -352,7 +358,7 @@ def get_axes_properties(ax):
         else:
             scale = axis.get_scale()
 
-        if scale not in ["date", "linear", "log"]:
+        if scale not in ["date", "linear", "log", "function"]:
             raise ValueError("Unknown axis scale: {0}".format(axis.get_scale()))
 
         props[axname + "scale"] = scale

@@ -438,7 +438,7 @@ def prep_ticks(ax, index, ax_type, props):
         return dict()  # whoops!
 
     scale = props["axes"][index]["scale"]
-    if scale == "linear":
+    if scale in ("linear", "function"):
         # get tick location information
         try:
             tickvalues = props["axes"][index]["tickvalues"]
@@ -495,7 +495,7 @@ def prep_ticks(ax, index, ax_type, props):
     # get tick label formatting information
     mpl_formatter = axis.get_major_formatter()
     formatter = mpl_formatter.__class__.__name__
-    if ax_type == "x" and "DateFormatter" in formatter:
+    if "DateFormatter" in formatter:
         axis_dict["type"] = "date"
         tickvalues = props["axes"][index]["tickvalues"]
         if tickvalues is not None:
@@ -505,7 +505,8 @@ def prep_ticks(ax, index, ax_type, props):
             axis_dict.pop("tick0", None)
             axis_dict.pop("dtick", None)
             axis_dict.pop("tickmode", None)
-        axis_dict["range"] = mpl_dates_to_datestrings(props["xlim"], mpl_formatter)
+        lim_key = "xlim" if ax_type == "x" else "ylim"
+        axis_dict["range"] = mpl_dates_to_datestrings(props[lim_key], mpl_formatter)
 
     if formatter == "LogFormatterMathtext":
         axis_dict["exponentformat"] = "e"
@@ -559,8 +560,10 @@ def _export_color(color, opacity=None):
 
 
 def prep_xy_axis(ax, props, x_bounds, y_bounds):
+    x_scale = props["axes"][0]["scale"]
+    y_scale = props["axes"][1]["scale"]
     xaxis = dict(
-        type=props["axes"][0]["scale"],
+        type="linear" if x_scale == "function" else x_scale,
         range=list(props["xlim"]),
         showgrid=props["axes"][0]["grid"]["gridOn"],
         domain=convert_x_domain(props["bounds"], x_bounds),
@@ -572,7 +575,7 @@ def prep_xy_axis(ax, props, x_bounds, y_bounds):
     )
     xaxis.update(prep_ticks(ax, 0, "x", props))
     yaxis = dict(
-        type=props["axes"][1]["scale"],
+        type="linear" if y_scale == "function" else y_scale,
         range=list(props["ylim"]),
         showgrid=props["axes"][1]["grid"]["gridOn"],
         domain=convert_y_domain(props["bounds"], y_bounds),

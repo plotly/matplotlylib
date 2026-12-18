@@ -157,6 +157,51 @@ def _convert_collection_dash(linestyle):
     return ",".join("{0:g}px".format(d) for d in dashes)
 
 
+_HATCH_MAP = {
+    "/": "/",
+    "\\": "\\",
+    "|": "|",
+    "-": "-",
+    "+": "+",
+    "x": "x",
+    "X": "x",
+    ".": ".",
+    "o": ".",
+    "O": ".",
+    "*": "x",
+}
+
+
+def _convert_hatch(hatch):
+    """Convert a matplotlib hatch string to a plotly fillpattern shape."""
+    if not hatch:
+        return None
+    if "/" in hatch and "\\" in hatch:
+        return "x"
+    if "-" in hatch and "|" in hatch:
+        return "+"
+    for ch in hatch:
+        if ch in _HATCH_MAP:
+            return _HATCH_MAP[ch]
+    return None
+
+
+def _make_fillpattern(hatch, hatchcolor, facecolor):
+    """Build a plotly scatter fillpattern from a matplotlib hatch and colors."""
+    shape = _convert_hatch(hatch)
+    if shape is None:
+        return None
+    fg = _export_color(hatchcolor)
+    if fg in (None, "rgba(0,0,0,0)", "rgba(0,0,0,0.0)"):
+        fg = "rgba(0,0,0,1.0)"
+    return go.scatter.Fillpattern(
+        shape=shape,
+        fgcolor=fg,
+        bgcolor=_export_color(facecolor),
+        fillmode="replace",
+    )
+
+
 class PlotlyRenderer(Renderer):
     """A renderer class inheriting from base for rendering mpl plots in plotly.
 
@@ -192,6 +237,7 @@ class PlotlyRenderer(Renderer):
         self.current_bars = []
         self.axis_ct = 0
         self.x_is_mpl_date = False
+        self.y_is_mpl_date = False
         self.current_is_polar = False
         self.polar_ct = 0
         self.current_polar_subplot = None
@@ -202,12 +248,36 @@ class PlotlyRenderer(Renderer):
         self._legend_visible = False
         self.axes_list = []
 
+    def _convert_axis_dates(self, values, axis):
+        """Convert matplotlib date numbers on `axis` to date strings.
+
+        None values (subpath separators) stay None.
+        """
+        formatter = axis.get_major_formatter()
+        if any(val is None for val in values):
+            valid = [val for val in values if val is not None]
+            converted = mpltools.mpl_dates_to_datestrings(valid, formatter)
+            conv_iter = iter(converted)
+            return [next(conv_iter) if val is not None else None for val in values]
+        return mpltools.mpl_dates_to_datestrings(values, formatter)
+
     def _convert_x_dates(self, x):
-        """Convert x values to date strings when the x-axis is a date axis."""
+        """Convert x values to date strings when the x-axis is a date axis.
+
+        None values (subpath separators) stay None.
+        """
         if self.x_is_mpl_date:
-            formatter = self.current_mpl_ax.get_xaxis().get_major_formatter()
-            x = mpltools.mpl_dates_to_datestrings(x, formatter)
+            x = self._convert_axis_dates(x, self.current_mpl_ax.get_xaxis())
         return x
+
+    def _convert_y_dates(self, y):
+        """Convert y values to date strings when the y-axis is a date axis.
+
+        None values (subpath separators) stay None.
+        """
+        if self.y_is_mpl_date:
+            y = self._convert_axis_dates(y, self.current_mpl_ax.get_yaxis())
+        return y
 
     def _open_polar_axes(self, ax, props):
         """Create a plotly polar layout object for a matplotlib polar axes.
@@ -482,6 +552,8 @@ class PlotlyRenderer(Renderer):
 
         if "type" in dir(xaxis) and xaxis["type"] == "date":
             self.x_is_mpl_date = True
+        if "type" in dir(yaxis) and yaxis["type"] == "date":
+            self.y_is_mpl_date = True
 
     def close_axes(self, ax):
         """Close the axes object and clean up.
@@ -498,6 +570,7 @@ class PlotlyRenderer(Renderer):
         self.draw_bars(self.current_bars)
         self.msg += "  Closing axes\n"
         self.x_is_mpl_date = False
+        self.y_is_mpl_date = False
         self.current_is_polar = False
 
     def open_legend(self, legend, props):
@@ -616,6 +689,8 @@ class PlotlyRenderer(Renderer):
             bar_gap = mpltools.get_bar_gap(
                 [bar["y0"] for bar in trace], [bar["y1"] for bar in trace]
             )
+            if self.y_is_mpl_date:
+                y = self._convert_y_dates([bar["y0"] for bar in trace])
         bar = go.Bar(
             orientation=orientation,
             x=x,
@@ -778,6 +853,8 @@ class PlotlyRenderer(Renderer):
             )
             if self.x_is_mpl_date:
                 marked_line["x"] = self._convert_x_dates(marked_line["x"])
+            if self.y_is_mpl_date:
+                marked_line["y"] = self._convert_y_dates(marked_line["y"])
             self.plotly_fig.add_trace(marked_line)
             self.msg += "    Heck yeah, I drew that line\n"
         elif props["coordinates"] == "axes" and self._processing_legend:
@@ -835,6 +912,8 @@ class PlotlyRenderer(Renderer):
             y_data = line.get_ydata(orig=False)
             x0, x1 = float(x_data[0]), float(x_data[1])
             y0, y1 = float(y_data[0]), float(y_data[1])
+            if self.y_is_mpl_date:
+                y0, y1 = self._convert_y_dates([y0, y1])
             xref = x_domain
             yref = y_axis
         elif isinstance(trans, transforms.BlendedGenericTransform) and (
@@ -873,7 +952,10 @@ class PlotlyRenderer(Renderer):
             if math.isclose(dy, 0.0, abs_tol=1e-12):
                 # Horizontal line: use x domain so it spans the chart, y in data coordinates
                 x0, x1 = 0.0, 1.0
-                y0, y1 = float(y0), float(y1)
+                if self.y_is_mpl_date:
+                    y0, y1 = self._convert_y_dates([y0, y1])
+                else:
+                    y0, y1 = float(y0), float(y1)
                 xref = x_domain
                 yref = y_axis
             elif math.isclose(dx, 0.0, abs_tol=1e-12):
@@ -954,6 +1036,10 @@ class PlotlyRenderer(Renderer):
 
         """
         self.msg += "    Attempting to draw a path collection\n"
+        mplobj = props.get("mplobj")
+        if mplobj is not None and not mplobj.get_visible():
+            self.msg += "    Path collection is hidden, not drawing\n"
+            return
         if props["offset_coordinates"] == "data":
             markerstyle = mpltools.get_markerstyle_from_collection(props)
             scatter_props = {
@@ -996,6 +1082,25 @@ class PlotlyRenderer(Renderer):
         def flush():
             if current_style is not None and grouped_x:
                 ec, lw, d = current_style
+                if self.current_is_polar:
+                    self.plotly_fig.add_trace(
+                        go.Scatterpolar(
+                            theta=[
+                                None if v is None else float(np.degrees(v))
+                                for v in grouped_x
+                            ],
+                            r=grouped_y,
+                            mode="lines",
+                            showlegend=False,
+                            line=go.scatterpolar.Line(
+                                color=_export_color(ec),
+                                width=lw,
+                                dash=d,
+                            ),
+                            subplot=self.current_polar_subplot,
+                        )
+                    )
+                    return
                 self.plotly_fig.add_trace(
                     go.Scatter(
                         x=grouped_x,
@@ -1026,7 +1131,7 @@ class PlotlyRenderer(Renderer):
                 if closed:
                     sub = sub + [sub[0]]
                 sub_x = self._convert_x_dates([v[0] for v in sub])
-                sub_y = [v[1] for v in sub]
+                sub_y = self._convert_y_dates([v[1] for v in sub])
                 if path_x:
                     path_x.append(None)
                     path_y.append(None)
@@ -1063,6 +1168,7 @@ class PlotlyRenderer(Renderer):
         dash=None,
         name=None,
         showlegend=None,
+        fillpattern=None,
     ):
         """Add a scatter trace outlining a path on the current axes.
 
@@ -1076,8 +1182,8 @@ class PlotlyRenderer(Renderer):
                 x.append(None)
                 y.append(None)
             x.extend(self._convert_x_dates([v[0] for v in sub]))
-            y.extend(v[1] for v in sub)
-        filled = facecolor != "none"
+            y.extend(self._convert_y_dates([v[1] for v in sub]))
+        filled = facecolor != "none" or fillpattern is not None
         self.plotly_fig.add_trace(
             go.Scatter(
                 name=name,
@@ -1090,29 +1196,53 @@ class PlotlyRenderer(Renderer):
                 ),
                 fill="toself" if filled else None,
                 fillcolor=_export_color(facecolor) if filled else None,
+                fillpattern=fillpattern if filled else None,
                 xaxis="x{0}".format(self.axis_ct),
                 yaxis="y{0}".format(self.axis_ct),
             )
         )
 
     def _draw_filled_path_collection(self, props):
-        """Draw a path collection (e.g. violin plot bodies) as filled polygons."""
+        """Draw a path collection (e.g. violin plot bodies) as filled polygons.
+
+        Each path becomes one trace, with None separating its disjoint
+        subpaths (e.g. the islands and holes of a contourf band).
+        """
         facecolors = mpltools.convert_rgba_array(props["styles"]["facecolor"])
         edgecolors = mpltools.convert_rgba_array(props["styles"]["edgecolor"])
         linewidths = mpltools.convert_linewidth_array(props["styles"]["linewidth"])
+        linestyles = props["styles"].get("linestyle")
+        hatches = props["styles"].get("hatch")
+        hatchcolors = mpltools.convert_rgba_array(props["styles"].get("hatchcolor", ()))
+        mplobj = props.get("mplobj")
+        label, showlegend = _legend_label(
+            mplobj.get_label() if mplobj is not None else None
+        )
 
         for i, (verts, codes) in enumerate(props["paths"]):
             facecolor = _per_path(facecolors, i, "rgba(0,0,0,0)")
             edgecolor = _per_path(edgecolors, i, "rgba(0,0,0,0)")
             linewidth = _per_path(linewidths, i, 0)
+            dash = _convert_collection_dash(_per_path(linestyles, i, None))
+            trace_showlegend = showlegend if i == 0 else False
             if self.current_is_polar:
+                theta = []
+                r = []
+                for sub in _close_subpaths(verts, codes):
+                    if theta:
+                        theta.append(None)
+                        r.append(None)
+                    theta.extend(float(np.degrees(v[0])) for v in sub)
+                    r.extend(float(v[1]) for v in sub)
                 self.plotly_fig.add_trace(
                     go.Scatterpolar(
-                        theta=np.degrees([v[0] for v in verts]),
-                        r=[v[1] for v in verts],
+                        name=label,
+                        showlegend=trace_showlegend,
+                        theta=theta,
+                        r=r,
                         mode="lines",
                         line=go.scatterpolar.Line(
-                            color=_export_color(edgecolor), width=linewidth
+                            color=_export_color(edgecolor), width=linewidth, dash=dash
                         ),
                         fill="toself",
                         fillcolor=_export_color(facecolor),
@@ -1120,12 +1250,21 @@ class PlotlyRenderer(Renderer):
                     )
                 )
                 continue
+            fillpattern = _make_fillpattern(
+                _per_path(hatches, i, None),
+                _per_path(hatchcolors, i, "rgba(0,0,0,1.0)"),
+                facecolor,
+            )
             self._add_filled_trace(
                 verts,
                 codes,
                 facecolor=facecolor,
                 edgecolor=edgecolor,
                 linewidth=linewidth,
+                dash=dash,
+                name=label,
+                showlegend=trace_showlegend,
+                fillpattern=fillpattern,
             )
 
     def draw_path(self, **props):
@@ -1171,6 +1310,14 @@ class PlotlyRenderer(Renderer):
         ):
             self.msg += "    Drawing a filled patch\n"
             self._draw_filled_patch(props)
+        elif (
+            isinstance(props["mplobj"], mpatches.Patch)
+            and props["coordinates"] == "axes"
+            and not self._processing_legend
+            and not self.current_is_polar
+        ):
+            self.msg += "    Drawing an axes-coordinate patch\n"
+            self._draw_axes_patch(props)
         else:
             self.msg += "    This path isn't a bar, not drawing\n"
             warnings.warn(
@@ -1256,7 +1403,7 @@ class PlotlyRenderer(Renderer):
                 x.append(None)
                 y.append(None)
             x.extend(self._convert_x_dates(sub_x))
-            y.extend(sub_y)
+            y.extend(self._convert_y_dates(sub_y))
         if len(x) < 2:
             self.msg += "    Step path has fewer than 2 points, not drawing\n"
             return
@@ -1287,6 +1434,9 @@ class PlotlyRenderer(Renderer):
             return
         style = props["style"]
         label, showlegend = _legend_label(props["mplobj"].get_label())
+        fillpattern = _make_fillpattern(
+            style.get("hatch"), style.get("hatchcolor"), style["facecolor"]
+        )
         self._add_filled_trace(
             props["data"],
             props["pathcodes"],
@@ -1296,7 +1446,41 @@ class PlotlyRenderer(Renderer):
             dash=mpltools.convert_dash(style["dasharray"]),
             name=label,
             showlegend=showlegend,
+            fillpattern=fillpattern,
         )
+
+    def _draw_axes_patch(self, props):
+        """Draw a visible matplotlib patch in axes coordinates (such as a
+        colorbar extend endcap) as a layout path shape."""
+        if not props["mplobj"].get_visible():
+            self.msg += "    Patch is hidden, not drawing\n"
+            return
+        style = props["style"]
+        subpaths = _close_subpaths(props["data"], props["pathcodes"])
+        if not subpaths:
+            return
+        path_parts = []
+        for sub in subpaths:
+            coords = " L ".join("{0:g},{1:g}".format(v[0], v[1]) for v in sub)
+            path_parts.append("M " + coords + " Z")
+        axis_suffix = str(self.axis_ct) if self.axis_ct > 1 else ""
+        x_domain = "x{0} domain".format(axis_suffix)
+        y_domain = "y{0} domain".format(axis_suffix)
+        filled = style["facecolor"] != "none"
+        shape = go.layout.Shape(
+            type="path",
+            path=" ".join(path_parts),
+            xref=x_domain,
+            yref=y_domain,
+            fillcolor=_export_color(style["facecolor"]) if filled else None,
+            line=go.layout.shape.Line(
+                color=_export_color(style["edgecolor"]),
+                width=style["edgewidth"],
+                dash=mpltools.convert_dash(style["dasharray"]),
+            ),
+            layer="above",
+        )
+        self.plotly_fig["layout"]["shapes"] += (shape,)
 
     def draw_text(self, **props):
         """Create an annotation dict for a text obj.
@@ -1380,13 +1564,19 @@ class PlotlyRenderer(Renderer):
             else:
                 self.msg += "        Text object is linked to 'data' coordinates\n"
                 x, y = props["position"]
-                axis_ct = self.axis_ct
-                xaxis = self.plotly_fig["layout"]["xaxis{0}".format(axis_ct)]
-                yaxis = self.plotly_fig["layout"]["yaxis{0}".format(axis_ct)]
-                if (
-                    xaxis["range"][0] < x < xaxis["range"][1]
-                    and yaxis["range"][0] < y < yaxis["range"][1]
-                ):
+                xaxis = self.plotly_fig["layout"]["xaxis{0}".format(self.axis_ct)]
+                yaxis = self.plotly_fig["layout"]["yaxis{0}".format(self.axis_ct)]
+                xlim = self.current_mpl_ax.get_xlim()
+                ylim = self.current_mpl_ax.get_ylim()
+                if min(xlim) < x < max(xlim) and min(ylim) < y < max(ylim):
+                    if self.x_is_mpl_date:
+                        x = self._convert_x_dates([x])[0]
+                    elif xaxis["type"] == "log" and x > 0:
+                        x = math.log10(x)
+                    if self.y_is_mpl_date:
+                        y = self._convert_y_dates([y])[0]
+                    elif yaxis["type"] == "log" and y > 0:
+                        y = math.log10(y)
                     xref = "x{0}".format(self.axis_ct)
                     yref = "y{0}".format(self.axis_ct)
                 else:

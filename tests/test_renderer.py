@@ -528,7 +528,8 @@ def test_contour_lines_convert():
 
 
 def test_contourf_bands_render():
-    """Contourf bands (multi-subpath collections) must render as fills."""
+    """Contourf bands (multi-subpath collections) must render as fills with
+    None separating disjoint subpaths."""
     x = np.linspace(-3, 3, 30)
     X, Y = np.meshgrid(x, x)
     fig, ax = plt.subplots()
@@ -536,6 +537,651 @@ def test_contourf_bands_render():
     plotly_fig = mpl_to_plotly(fig)
     filled = [t for t in plotly_fig.data if t.fill == "toself"]
     assert len(filled) > 0
+    assert any(None in t.x for t in filled)
+    assert any(None in t.y for t in filled)
+
+
+def test_contourf_bands_date_xaxis():
+    """Contourf bands on a date x-axis export date strings, with None
+    separating disjoint subpaths."""
+    dates = [
+        datetime.datetime(2023, 1, 1) + datetime.timedelta(days=i) for i in range(30)
+    ]
+    y = np.linspace(-3, 3, 30)
+    X, Y = np.meshgrid(np.linspace(-3, 3, 30), y)
+    fig, ax = plt.subplots()
+    ax.contourf(dates, y, np.sin(X) * np.cos(Y), 10)
+    plotly_fig = mpl_to_plotly(fig)
+    filled = [t for t in plotly_fig.data if t.fill == "toself"]
+    split = [t for t in filled if None in t.x]
+    assert len(split) > 0
+    for t in split:
+        assert [v is None for v in t.x] == [v is None for v in t.y]
+        assert all(isinstance(v, str) for v in t.x if v is not None)
+
+
+def test_contourf_bands_date_yaxis():
+    """Contourf bands on a date y-axis export date strings and a date y-axis,
+    with None separating disjoint subpaths."""
+    dates = [
+        datetime.datetime(2023, 1, 1) + datetime.timedelta(days=i) for i in range(30)
+    ]
+    x = np.linspace(-3, 3, 30)
+    X, Y = np.meshgrid(x, np.linspace(-3, 3, 30))
+    fig, ax = plt.subplots()
+    ax.contourf(x, dates, np.sin(X) * np.cos(Y), 10)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.yaxis.type == "date"
+    assert list(plotly_fig.layout.yaxis.range) == [
+        "2023-01-01 00:00:00",
+        "2023-01-30 00:00:00",
+    ]
+    filled = [t for t in plotly_fig.data if t.fill == "toself"]
+    split = [t for t in filled if None in t.y]
+    assert len(split) > 0
+    for t in split:
+        assert [v is None for v in t.x] == [v is None for v in t.y]
+        assert all(isinstance(v, str) for v in t.y if v is not None)
+
+
+def test_line_plot_date_yaxis():
+    """Line plots on a date y-axis export date strings on y and a date y-axis."""
+    dates = [
+        datetime.datetime(2023, 1, 1),
+        datetime.datetime(2023, 1, 2),
+        datetime.datetime(2023, 1, 3),
+    ]
+    fig, ax = plt.subplots()
+    ax.plot([1, 2, 3], dates)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.yaxis.type == "date"
+    assert list(plotly_fig.data[0].y) == [
+        "2023-01-01 00:00:00",
+        "2023-01-02 00:00:00",
+        "2023-01-03 00:00:00",
+    ]
+
+
+def test_data_text_on_date_xaxis():
+    """Data-coordinate text inside a date x-axis exports a date-string x."""
+    dates = [
+        datetime.datetime(2023, 1, 1) + datetime.timedelta(days=i) for i in range(5)
+    ]
+    fig, ax = plt.subplots()
+    ax.plot(dates, range(5))
+    ax.text(dates[2], 2, "midpoint")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    (annotation,) = plotly_fig.layout.annotations
+    assert annotation.text == "midpoint"
+    assert annotation.xref == "x"
+    assert annotation.yref == "y"
+    assert annotation.x == "2023-01-03 00:00:00"
+    assert annotation.y == pytest.approx(2.0)
+
+
+def test_data_text_on_date_yaxis():
+    """Data-coordinate text inside a date y-axis exports a date-string y."""
+    dates = [
+        datetime.datetime(2023, 1, 1) + datetime.timedelta(days=i) for i in range(5)
+    ]
+    fig, ax = plt.subplots()
+    ax.plot(range(5), dates)
+    ax.text(2, dates[2], "midpoint")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    (annotation,) = plotly_fig.layout.annotations
+    assert annotation.text == "midpoint"
+    assert annotation.xref == "x"
+    assert annotation.yref == "y"
+    assert annotation.x == pytest.approx(2.0)
+    assert annotation.y == "2023-01-03 00:00:00"
+
+
+def test_contour_clabel_on_date_yaxis():
+    """Contour labels (clabel) on a date y-axis convert without crashing and
+    export date-string y coordinates."""
+    dates = [
+        datetime.datetime(2023, 1, 1) + datetime.timedelta(days=i) for i in range(20)
+    ]
+    v = np.linspace(-2, 2, 20)
+    X, Y = np.meshgrid(v, v)
+    Z = np.sin(X) * np.cos(Y)
+    fig, ax = plt.subplots()
+    ax.contourf(v, dates, Z, levels=5)
+    cs = ax.contour(v, dates, Z, levels=5, colors="k")
+    ax.clabel(cs)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    annotations = plotly_fig.layout.annotations
+    assert len(annotations) > 0
+    assert all(a.yref == "y" and isinstance(a.y, str) for a in annotations)
+
+
+def test_outside_data_text_on_date_yaxis_uses_paper_ref():
+    """Data-coordinate text outside a date y-axis range falls back to paper
+    coordinates without crashing."""
+    dates = [
+        datetime.datetime(2023, 1, 1) + datetime.timedelta(days=i) for i in range(5)
+    ]
+    fig, ax = plt.subplots()
+    ax.plot(range(5), dates)
+    ax.text(2, datetime.datetime(2023, 1, 10), "outside")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    (annotation,) = plotly_fig.layout.annotations
+    assert annotation.text == "outside"
+    assert annotation.xref == "paper"
+    assert annotation.yref == "paper"
+
+
+@pytest.mark.parametrize(
+    "xscale, yscale",
+    [
+        ("log", "linear"),
+        ("linear", "log"),
+        ("log", "log"),
+    ],
+)
+def test_data_text_on_log_axes_uses_log10_coordinates(xscale, yscale):
+    """Data-coordinate annotations on log axes export log10 coordinates as
+    required by Plotly layout annotations."""
+    fig, ax = plt.subplots()
+    ax.plot([1, 10, 100], [1, 10, 100])
+    ax.set_xscale(xscale)
+    ax.set_yscale(yscale)
+    ax.text(10, 10, "center")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    (annotation,) = plotly_fig.layout.annotations
+    assert annotation.text == "center"
+    assert annotation.xref == "x"
+    assert annotation.yref == "y"
+    assert annotation.x == pytest.approx(1.0 if xscale == "log" else 10.0)
+    assert annotation.y == pytest.approx(1.0 if yscale == "log" else 10.0)
+
+
+def test_contour_clabel_on_log_axes_uses_log10_coordinates():
+    """Contour labels (clabel) on log-scale axes land inside the log10 axis
+    ranges rather than using linear data coordinates."""
+    lx = np.geomspace(1, 100, 20)
+    LX, LY = np.meshgrid(lx, lx)
+    ZL = np.sin(3 * np.log10(LX)) * np.cos(3 * np.log10(LY))
+    fig, ax = plt.subplots()
+    ax.contourf(LX, LY, ZL, levels=5)
+    cs = ax.contour(LX, LY, ZL, levels=5, colors="k")
+    ax.clabel(cs)
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    annotations = plotly_fig.layout.annotations
+    assert len(annotations) > 0
+    x0, x1 = plotly_fig.layout.xaxis.range
+    y0, y1 = plotly_fig.layout.yaxis.range
+    for a in annotations:
+        assert a.xref == "x"
+        assert a.yref == "y"
+        assert x0 < a.x < x1
+        assert y0 < a.y < y1
+
+
+@pytest.mark.parametrize(
+    "xscale, yscale",
+    [
+        ("log", "linear"),
+        ("linear", "log"),
+        ("log", "log"),
+    ],
+)
+def test_contourf_bands_log_scale(xscale, yscale):
+    """Contourf bands on log-scale axes render as filled traces in data units,
+    with None separating disjoint subpaths."""
+    x = np.geomspace(1, 100, 30) if xscale == "log" else np.linspace(-3, 3, 30)
+    y = np.geomspace(1, 100, 30) if yscale == "log" else np.linspace(-3, 3, 30)
+    X, Y = np.meshgrid(x, y)
+    sx = np.log10(X) * 3 if xscale == "log" else X
+    sy = np.log10(Y) * 3 if yscale == "log" else Y
+    fig, ax = plt.subplots()
+    ax.contourf(X, Y, np.sin(sx) * np.cos(sy), levels=6)
+    ax.set_xscale(xscale)
+    ax.set_yscale(yscale)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.xaxis.type == xscale
+    assert plotly_fig.layout.yaxis.type == yscale
+    filled = [t for t in plotly_fig.data if t.fill == "toself"]
+    assert len(filled) > 0
+    assert any(None in t.x for t in filled)
+    for t in filled:
+        assert [v is None for v in t.x] == [v is None for v in t.y]
+    all_x = [v for t in filled for v in t.x if v is not None]
+    all_y = [v for t in filled for v in t.y if v is not None]
+    assert min(all_x) == pytest.approx(x[0])
+    assert max(all_x) == pytest.approx(x[-1])
+    assert min(all_y) == pytest.approx(y[0])
+    assert max(all_y) == pytest.approx(y[-1])
+
+
+def test_contourf_bands_date_xaxis_log_yaxis():
+    """Contourf bands on a date x-axis and log y-axis keep date strings on x
+    and data units on y."""
+    dates = [
+        datetime.datetime(2023, 1, 1) + datetime.timedelta(days=i) for i in range(20)
+    ]
+    y = np.geomspace(1, 100, 20)
+    X, Y = np.meshgrid(np.linspace(-3, 3, 20), np.log10(y) * 3)
+    fig, ax = plt.subplots()
+    ax.contourf(dates, y, np.sin(X) * np.cos(Y), levels=6)
+    ax.set_yscale("log")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.xaxis.type == "date"
+    assert plotly_fig.layout.yaxis.type == "log"
+    filled = [t for t in plotly_fig.data if t.fill == "toself"]
+    assert len(filled) > 0
+    assert any(None in t.x for t in filled)
+    for t in filled:
+        assert [v is None for v in t.x] == [v is None for v in t.y]
+        assert all(isinstance(v, str) for v in t.x if v is not None)
+    all_y = [v for t in filled for v in t.y if v is not None]
+    assert min(all_y) == pytest.approx(1.0)
+    assert max(all_y) == pytest.approx(100.0)
+
+
+@pytest.mark.parametrize("orientation", ["vertical", "horizontal"])
+def test_contourf_with_colorbar(orientation):
+    """Contourf plots with a vertical or horizontal colorbar convert without
+    failing on the colorbar's function axis scale, exporting both the contourf
+    bands and the colorbar bands with matching colors and axis metadata."""
+    x = np.linspace(-2, 2, 30)
+    X, Y = np.meshgrid(x, x)
+    Z = np.sin(3 * np.sqrt(X**2 + Y**2))
+    fig, ax = plt.subplots()
+    cs = ax.contourf(X, Y, Z, levels=5)
+    fig.colorbar(cs, ax=ax, orientation=orientation, label="Amplitude")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    main_bands = [t for t in plotly_fig.data if t.xaxis == "x" and t.fill == "toself"]
+    cb_bands = [t for t in plotly_fig.data if t.xaxis == "x2" and t.fill == "toself"]
+    assert len(main_bands) == len(cs.levels) - 1
+    assert len(cb_bands) == len(cs.levels) - 1
+    assert [t.fillcolor for t in cb_bands] == [t.fillcolor for t in main_bands]
+
+    cb_axis = (
+        plotly_fig.layout.yaxis2
+        if orientation == "vertical"
+        else plotly_fig.layout.xaxis2
+    )
+    assert cb_axis.type == "linear"
+    assert list(cb_axis.range) == pytest.approx([cs.levels[0], cs.levels[-1]])
+    assert cb_axis.title.text == "Amplitude"
+
+
+def test_contourf_with_nonuniform_levels_colorbar():
+    """Contourf plots with non-uniform levels and a colorbar export the
+    colorbar bands and explicit level tick values."""
+    x = np.linspace(-2, 2, 30)
+    X, Y = np.meshgrid(x, x)
+    Z = np.sin(3 * np.sqrt(X**2 + Y**2))
+    levels = [-1.0, -0.2, 0.0, 0.2, 1.0]
+    fig, ax = plt.subplots()
+    cs = ax.contourf(X, Y, Z, levels=levels)
+    fig.colorbar(cs, ax=ax)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    main_bands = [t for t in plotly_fig.data if t.xaxis == "x" and t.fill == "toself"]
+    cb_bands = [t for t in plotly_fig.data if t.xaxis == "x2" and t.fill == "toself"]
+    assert len(cb_bands) == len(main_bands) == len(levels) - 1
+    assert [t.fillcolor for t in cb_bands] == [t.fillcolor for t in main_bands]
+    assert plotly_fig.layout.yaxis2.type == "linear"
+    assert list(plotly_fig.layout.yaxis2.tickvals) == pytest.approx(levels)
+
+
+def test_hatched_contourf_colorbar_exports_fillpatterns():
+    """Colorbar swatches for hatched contourf plots export their hatch
+    patterns alongside their band colors."""
+    x = np.linspace(-2, 2, 20)
+    X, Y = np.meshgrid(x, x)
+    Z = np.sin(X) * np.cos(Y)
+    hatches = ["/", "\\", "|", "-"]
+    fig, ax = plt.subplots()
+    cs = ax.contourf(X, Y, Z, levels=4, hatches=hatches)
+    fig.colorbar(cs, ax=ax)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    cb_bands = [t for t in plotly_fig.data if t.xaxis == "x2" and t.fill == "toself"]
+    assert len(cb_bands) == len(cs.levels) - 1
+    assert [t.fillpattern.shape for t in cb_bands] == [
+        hatches[i % len(hatches)] for i in range(len(cb_bands))
+    ]
+    for t in cb_bands:
+        assert t.fillpattern.bgcolor == t.fillcolor
+        assert t.fillpattern.fgcolor == "#000000"
+
+
+def test_hatched_contourf_colors_none_colorbar_exports_patterns():
+    """Transparent hatched colorbar patches (colors='none') still export
+    their hatch fillpatterns."""
+    x = np.linspace(-2, 2, 20)
+    X, Y = np.meshgrid(x, x)
+    Z = np.sin(X) * np.cos(Y)
+    fig, ax = plt.subplots()
+    cs = ax.contourf(X, Y, Z, levels=4, colors="none", hatches=["/", "\\"])
+    fig.colorbar(cs, ax=ax)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    cb_bands = [t for t in plotly_fig.data if t.xaxis == "x2" and t.fill == "toself"]
+    assert len(cb_bands) == len(cs.levels) - 1
+    assert [t.fillpattern.shape for t in cb_bands] == ["/", "\\", "/", "\\", "/", "\\"]
+    assert all(t.fillpattern.bgcolor == "rgba(0,0,0,0)" for t in cb_bands)
+
+
+@pytest.mark.parametrize("orientation", ["vertical", "horizontal"])
+def test_contourf_extend_both_colorbar_exports_endcap_shapes(orientation):
+    """Colorbar extend='both' triangular endcaps export as path shapes in
+    colorbar axes domain coordinates with the under/over band colors."""
+    x = np.linspace(-2, 2, 20)
+    X, Y = np.meshgrid(x, x)
+    Z = np.sin(X) * np.cos(Y)
+    fig, ax = plt.subplots()
+    cs = ax.contourf(X, Y, Z, levels=[-0.6, -0.2, 0.2, 0.6], extend="both")
+    fig.colorbar(cs, ax=ax, orientation=orientation)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    shapes = plotly_fig.layout.shapes
+    assert len(shapes) == 2
+    assert all(
+        s.type == "path" and s.xref == "x2 domain" and s.yref == "y2 domain"
+        for s in shapes
+    )
+    assert "-0.05" in shapes[0].path
+    assert "1.05" in shapes[1].path
+    assert shapes[0].fillcolor == "#440154"
+    assert shapes[1].fillcolor == "#FDE724"
+
+
+def test_contourf_bands_not_in_legend():
+    """Unlabeled contourf bands have showlegend=False so they do not appear
+    as auto-named 'trace N' entries when a figure has a legend."""
+    x = np.linspace(-2, 2, 30)
+    X, Y = np.meshgrid(x, x)
+    Z = np.sin(X) * np.cos(Y)
+    fig, ax = plt.subplots()
+    ax.contourf(X, Y, Z, levels=5)
+    ax.plot([-2, 2], [-2, 2], color="red", label="threshold")
+    ax.legend()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.showlegend is True
+    filled = [t for t in plotly_fig.data if t.fill == "toself"]
+    assert len(filled) > 0
+    assert all(t.name is None and t.showlegend is False for t in filled)
+    lines = [t for t in plotly_fig.data if t.fill is None]
+    assert len(lines) == 1
+    assert lines[0].name == "threshold"
+    assert lines[0].showlegend is not False
+
+
+def test_filled_path_collection_preserves_label_once():
+    """A labeled filled path collection keeps its label and produces a single
+    legend entry even across multiple paths, while unlabeled ones stay hidden."""
+    x = np.linspace(0, 4 * np.pi, 100)
+    fig, ax = plt.subplots()
+    ax.fill_between(x, np.sin(x), 0, where=np.sin(x) > 0, label="positive")
+    ax.fill_between(x, np.sin(x), 0, where=np.sin(x) < 0)
+    ax.legend()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.showlegend is True
+    labeled = [t for t in plotly_fig.data if t.name == "positive"]
+    unlabeled = [t for t in plotly_fig.data if t.name is None]
+    assert len(labeled) == 2
+    assert sum(t.showlegend is not False for t in labeled) == 1
+    assert len(unlabeled) == 2
+    assert all(t.showlegend is False for t in unlabeled)
+
+
+def test_contourf_hatches_keep_band_colors_and_patterns():
+    """Hatched contourf bands keep their distinct colormap colors (instead of
+    collapsing to the last band's color) and export their hatch patterns."""
+    x = np.linspace(-2, 2, 20)
+    X, Y = np.meshgrid(x, x)
+    Z = np.sin(X) * np.cos(Y)
+
+    fig_ref, ax_ref = plt.subplots()
+    ax_ref.contourf(X, Y, Z, levels=4)
+    ref_colors = [t.fillcolor for t in mpl_to_plotly(fig_ref).data]
+
+    hatches = ["/", "\\", "|", "-"]
+    fig, ax = plt.subplots()
+    ax.contourf(X, Y, Z, levels=4, hatches=hatches)
+    plotly_fig = mpl_to_plotly(fig)
+
+    filled = [t for t in plotly_fig.data if t.fill == "toself"]
+    assert [t.fillcolor for t in filled] == ref_colors
+    assert len(set(t.fillcolor for t in filled)) == len(ref_colors)
+    assert [t.fillpattern.shape for t in filled] == [
+        hatches[i % len(hatches)] for i in range(len(filled))
+    ]
+    for t in filled:
+        assert t.fillpattern.bgcolor == t.fillcolor
+        assert t.fillpattern.fgcolor == "rgba(0,0,0,1.0)"
+
+
+def test_contourf_hatches_with_none_entries_and_explicit_colors():
+    """Hatched contourf with explicit colors and None/repeated hatch entries
+    preserves every band color and leaves unhatched bands without a pattern."""
+    x = np.linspace(-2, 2, 20)
+    X, Y = np.meshgrid(x, x)
+    Z = np.sin(X) * np.cos(Y)
+
+    fig, ax = plt.subplots()
+    ax.contourf(
+        X,
+        Y,
+        Z,
+        levels=4,
+        colors=["red", "green", "blue", "yellow"],
+        hatches=[None, "/", "xx", "+"],
+    )
+    plotly_fig = mpl_to_plotly(fig)
+
+    filled = [t for t in plotly_fig.data if t.fill == "toself"]
+    assert [t.fillcolor for t in filled] == [
+        "rgba(255,0,0,1.0)",
+        "rgba(0,128,0,1.0)",
+        "rgba(0,0,255,1.0)",
+        "rgba(255,255,0,1.0)",
+        "rgba(255,0,0,1.0)",
+        "rgba(0,128,0,1.0)",
+    ]
+    assert [t.fillpattern.shape for t in filled] == [None, "/", "x", "+", None, "/"]
+
+
+def test_polar_contourf_converts_with_split_subpaths():
+    """Filled contour plots on polar axes convert to filled scatterpolar
+    traces with theta in degrees and None separating disjoint subpaths."""
+    theta = np.linspace(0, 2 * np.pi, 60)
+    r = np.linspace(0, 1, 25)
+    T, R = np.meshgrid(theta, r)
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    cs = ax.contourf(T, R, R * np.sin(3 * T), levels=6)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    filled = [
+        t for t in plotly_fig.data if t.type == "scatterpolar" and t.fill == "toself"
+    ]
+    assert len(filled) == len(cs.levels) - 1
+    assert all(t.subplot == "polar" for t in filled)
+    assert all(t.showlegend is False for t in filled)
+    assert any(None in t.theta for t in filled)
+    for t in filled:
+        assert [v is None for v in t.theta] == [v is None for v in t.r]
+    all_theta = [v for t in filled for v in t.theta if v is not None]
+    all_r = [v for t in filled for v in t.r if v is not None]
+    assert min(all_theta) == pytest.approx(0.0, abs=1e-6)
+    assert max(all_theta) == pytest.approx(360.0, abs=1e-6)
+    assert min(all_r) == pytest.approx(0.0, abs=1e-6)
+    assert max(all_r) == pytest.approx(1.0, abs=1e-6)
+
+
+def test_polar_filled_path_collection_compound_path():
+    """Compound filled path collections on polar axes separate disjoint
+    subpaths with None and close Z subpaths at their start vertex."""
+    from matplotlib.collections import PatchCollection
+    from matplotlib.patches import PathPatch
+    from matplotlib.path import Path
+
+    p1 = Path(
+        [(0, 0.5), (np.pi / 2, 0.5), (np.pi / 2, 1.0), (0, 0)],
+        [Path.MOVETO, Path.LINETO, Path.LINETO, Path.CLOSEPOLY],
+    )
+    p2 = Path(
+        [(np.pi, 0.5), (3 * np.pi / 2, 0.5), (3 * np.pi / 2, 1.0), (0, 0)],
+        [Path.MOVETO, Path.LINETO, Path.LINETO, Path.CLOSEPOLY],
+    )
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.add_collection(
+        PatchCollection([PathPatch(Path.make_compound_path(p1, p2))], facecolor="teal")
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    (trace,) = [t for t in plotly_fig.data if t.type == "scatterpolar"]
+    assert trace.fill == "toself"
+    split = list(trace.theta).index(None)
+    assert list(trace.theta[:split]) == pytest.approx([0.0, 90.0, 90.0, 0.0])
+    assert list(trace.r[:split]) == pytest.approx([0.5, 0.5, 1.0, 0.5])
+    assert list(trace.theta[split + 1 :]) == pytest.approx([180.0, 270.0, 270.0, 180.0])
+    assert list(trace.r[split + 1 :]) == pytest.approx([0.5, 0.5, 1.0, 0.5])
+
+
+def test_filled_path_collection_exports_edge_linestyle():
+    """Filled path collections export per-path edge dash styles."""
+    from matplotlib.collections import PatchCollection
+    from matplotlib.patches import Rectangle
+
+    fig, ax = plt.subplots()
+    pc = PatchCollection(
+        [Rectangle((0, 0), 1, 1), Rectangle((2, 0), 1, 1)],
+        facecolor="lightblue",
+        edgecolor="crimson",
+        linewidth=2,
+        linestyle=["--", ":"],
+    )
+    ax.add_collection(pc)
+    ax.set_xlim(-1, 4)
+    ax.set_ylim(-1, 2)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert [t.line.dash for t in plotly_fig.data] == ["7.4px,3.2px", "2px,3.3px"]
+
+
+def test_polar_filled_path_collection_exports_edge_linestyle():
+    """Filled path collections on polar axes export edge dash styles."""
+    from matplotlib.collections import PatchCollection
+    from matplotlib.patches import Rectangle
+
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    pc = PatchCollection(
+        [Rectangle((0, 0.2), np.pi / 2, 0.6)],
+        facecolor="teal",
+        edgecolor="black",
+        linewidth=2,
+        linestyle="--",
+    )
+    ax.add_collection(pc)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.data[0].line.dash == "7.4px,3.2px"
+
+
+def test_hidden_path_collections_are_skipped():
+    """Path collections with visible=False (such as hidden contourf, contour,
+    or scatter collections) are not exported as traces."""
+    from matplotlib.collections import PatchCollection
+    from matplotlib.patches import Rectangle
+
+    x = np.linspace(-2, 2, 20)
+    X, Y = np.meshgrid(x, x)
+    Z = np.sin(X) * np.cos(Y)
+
+    fig, ax = plt.subplots()
+    cs_fill = ax.contourf(X, Y, Z, levels=4)
+    cs_fill.set_visible(False)
+    cs_lines = ax.contour(X, Y, Z, levels=4)
+    cs_lines.set_visible(False)
+    sc = ax.scatter([0, 1], [0, 1])
+    sc.set_visible(False)
+    ax.add_collection(
+        PatchCollection([Rectangle((-1, -1), 1, 1)], facecolor="lightblue")
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 1
+    assert plotly_fig.data[0].fill == "toself"
+    assert plotly_fig.data[0].fillcolor == "rgba(173,216,230,1.0)"
+
+
+def test_filled_path_collection_curve_codes():
+    """Filled paths with Bezier curve codes export every vertex of each
+    subpath, so the curved outline spans its full extent and the following
+    subpath keeps its own vertices."""
+    from matplotlib.collections import PatchCollection
+    from matplotlib.patches import PathPatch
+    from matplotlib.path import Path
+
+    circle = Path.circle(center=(1, 1), radius=0.5)
+    square = Path(
+        [(2, 0.5), (3, 0.5), (3, 1.5), (2, 1.5), (2, 0.5)],
+        [Path.MOVETO, Path.LINETO, Path.LINETO, Path.LINETO, Path.CLOSEPOLY],
+    )
+    fig, ax = plt.subplots()
+    ax.add_collection(
+        PatchCollection([PathPatch(Path.make_compound_path(circle, square))])
+    )
+    ax.set_xlim(0, 4)
+    ax.set_ylim(0, 2)
+    plotly_fig = mpl_to_plotly(fig)
+    (trace,) = [t for t in plotly_fig.data if t.fill == "toself"]
+    split = list(trace.x).index(None)
+    circle_x = trace.x[:split]
+    circle_y = trace.y[:split]
+    assert min(circle_x) == pytest.approx(0.5, abs=0.02)
+    assert max(circle_x) == pytest.approx(1.5, abs=0.02)
+    assert min(circle_y) == pytest.approx(0.5, abs=0.02)
+    assert max(circle_y) == pytest.approx(1.5, abs=0.02)
+    assert list(zip(trace.x[split + 1 :], trace.y[split + 1 :])) == [
+        (2, 0.5),
+        (3, 0.5),
+        (3, 1.5),
+        (2, 1.5),
+        (2, 0.5),
+    ]
 
 
 def test_axis_linecolor_defaults_to_black():
@@ -1002,7 +1648,7 @@ def test_axvline_and_axhline_on_date_xaxis():
 
 
 def test_axhline_on_date_yaxis():
-    """axhline with a datetime on a date y-axis converts without crashing."""
+    """axhline with a datetime on a date y-axis exports date string coordinates."""
     dates = [datetime.datetime(2023, 1, i) for i in range(1, 10)]
     fig, ax = plt.subplots()
     ax.plot(range(len(dates)), dates)
@@ -1017,9 +1663,10 @@ def test_axhline_on_date_yaxis():
     assert shape.yref == "y"
     assert abs(shape.x0 - 0.0) < 1e-9
     assert abs(shape.x1 - 1.0) < 1e-9
-    expected_y = float(matplotlib.dates.date2num(dates[3]))
-    assert abs(shape.y0 - expected_y) < 1e-9
-    assert abs(shape.y1 - expected_y) < 1e-9
+    assert isinstance(shape.y0, str)
+    assert isinstance(shape.y1, str)
+    assert shape.y0.startswith("2023-01-04")
+    assert shape.y1.startswith("2023-01-04")
 
 
 def test_reference_lines_custom_limits_and_subplots():

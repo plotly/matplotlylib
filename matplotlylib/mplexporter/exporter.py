@@ -10,8 +10,10 @@ import io
 from . import utils
 
 import matplotlib
+import numpy as np
 from matplotlib import transforms
 from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.path import Path
 
 
 class Exporter(object):
@@ -211,7 +213,7 @@ class Exporter(object):
         content = text.get_text()
         if content:
             transform = text.get_transform()
-            position = text.get_position()
+            position = text.get_unitless_position()
             coords, position = self.process_transform(
                 transform, ax, position, force_trans=force_trans
             )
@@ -263,6 +265,37 @@ class Exporter(object):
             # (theta, r) data values.
             offset_coords, offsets = "data", collection.get_offsets()
 
+        if (
+            path_coords != "data"
+            and force_pathtrans is None
+            and collection.get_transform().contains_branch(ax.transData)
+        ):
+            # _prepare_points applies non-affine axis transforms (such as log
+            # scales or polar projections) to paths placed by transData and
+            # strips transData from the returned affine transform; use the
+            # pre-transform paths and the original transform so vertices stay
+            # in data coordinates.
+            transform = collection.get_transform()
+            path_coords = "data"
+            paths = collection.get_paths()
+            if collection.have_units():
+                paths = [
+                    (
+                        Path(
+                            np.column_stack(
+                                [
+                                    collection.convert_xunits(path.vertices[:, 0]),
+                                    collection.convert_yunits(path.vertices[:, 1]),
+                                ]
+                            ),
+                            path.codes,
+                        )
+                        if len(path.vertices)
+                        else path
+                    )
+                    for path in paths
+                ]
+
         processed_paths = [utils.SVG_path(path) for path in paths]
         processed_paths = [
             (
@@ -283,11 +316,30 @@ class Exporter(object):
             # matplotlib 1.4: path transforms are already numpy arrays.
             pass
 
+        if collection.get_array() is not None:
+            # ContourSet.draw() renders hatched bands one at a time via
+            # _cm_set, leaving _facecolors stuck on the last band's single
+            # color after _A is restored; re-sync mapped colors before reading.
+            collection.update_scalarmappable()
+
+        hatches = getattr(collection, "hatches", None)
+        if hatches is None or all(h is None for h in hatches):
+            hatch = collection.get_hatch()
+        else:
+            hatch = list(hatches)
+        hatchcolor = (
+            collection.get_hatchcolor()
+            if hasattr(collection, "get_hatchcolor")
+            else collection.get_edgecolors()
+        )
+
         styles = {
             "linewidth": collection.get_linewidths(),
             "facecolor": collection.get_facecolors(),
             "edgecolor": collection.get_edgecolors(),
             "linestyle": collection.get_linestyle(),
+            "hatch": hatch,
+            "hatchcolor": hatchcolor,
             "alpha": collection._alpha,
             "zorder": collection.get_zorder(),
         }
