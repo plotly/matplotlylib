@@ -1013,9 +1013,11 @@ class PlotlyRenderer(Renderer):
         if len(edgecolors):
             edgecolors = mpltools.convert_rgba_array(edgecolors)
             linewidths = mpltools.convert_linewidth_array(props["styles"]["linewidth"])
+            linestyles = props["styles"].get("linestyle")
         else:
             edgecolors = None
             linewidths = 0
+            linestyles = None
         hexagon = transData.transform(mplobj.get_paths()[0].vertices)
         # the offset transform maps the offsets (log10 values on log axes)
         # to pixel displacements of the hexagon
@@ -1028,6 +1030,7 @@ class PlotlyRenderer(Renderer):
                 _per_path(facecolors, i, "rgba(0,0,0,0)"),
                 _per_path(edgecolors, i, "rgba(0,0,0,0)"),
                 _per_path(linewidths, i, 0),
+                _convert_collection_dash(_per_path(linestyles, i, None)),
             )
             xs, ys = groups.setdefault(style, ([], []))
             if xs:
@@ -1036,7 +1039,7 @@ class PlotlyRenderer(Renderer):
             xs.extend(self._convert_x_dates(vertices[:, 0]))
             ys.extend(vertices[:, 1])
 
-        for (facecolor, edgecolor, linewidth), (xs, ys) in groups.items():
+        for (facecolor, edgecolor, linewidth, dash), (xs, ys) in groups.items():
             self.plotly_fig.add_trace(
                 go.Scatter(
                     x=xs,
@@ -1044,7 +1047,7 @@ class PlotlyRenderer(Renderer):
                     mode="lines",
                     fill="toself",
                     fillcolor=facecolor,
-                    line=go.scatter.Line(color=edgecolor, width=linewidth),
+                    line=go.scatter.Line(color=edgecolor, width=linewidth, dash=dash),
                     showlegend=False,
                     xaxis="x{0}".format(self.axis_ct),
                     yaxis="y{0}".format(self.axis_ct),

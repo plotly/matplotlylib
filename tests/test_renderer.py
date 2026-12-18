@@ -2172,3 +2172,54 @@ def test_hidden_hexbin_is_skipped(hide_after_draw):
     plotly_fig = mpl_to_plotly(fig)
 
     assert len(plotly_fig.data) == 0
+
+
+@pytest.mark.parametrize(
+    "linestyle, expected_dash",
+    [
+        ("-", "solid"),
+        ("--", "7.4px,3.2px"),
+        (":", "2px,3.3px"),
+        ("-.", "12.8px,3.2px,2px,3.2px"),
+        ((0, (5, 2, 1, 2)), "10px,4px,2px,4px"),
+    ],
+)
+def test_hexbin_polygons_keep_edge_linestyles(linestyle, expected_dash):
+    """Hexbin outlines export their matplotlib dash pattern scaled by line width."""
+    rng = np.random.default_rng(0)
+    fig, ax = plt.subplots()
+    ax.hexbin(
+        rng.standard_normal(500),
+        rng.standard_normal(500),
+        gridsize=5,
+        edgecolors="white",
+        linewidths=2,
+        linestyles=linestyle,
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) >= 1
+    for trace in plotly_fig.data:
+        assert trace.line.dash == expected_dash
+
+
+def test_hexbin_polygons_group_by_cycled_edge_linestyles():
+    """Per-bin cycled edge linestyles are preserved and split into separate traces."""
+    rng = np.random.default_rng(0)
+    fig, ax = plt.subplots()
+    ax.hexbin(
+        rng.standard_normal(500),
+        rng.standard_normal(500),
+        gridsize=5,
+        edgecolors="white",
+        linewidths=2,
+        linestyles=["--", ":"],
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert {trace.line.dash for trace in plotly_fig.data} == {
+        "7.4px,3.2px",
+        "2px,3.3px",
+    }
