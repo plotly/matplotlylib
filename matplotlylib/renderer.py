@@ -1182,7 +1182,8 @@ class PlotlyRenderer(Renderer):
             ax.get_xaxis().get_major_formatter() if self.x_is_mpl_date else None
         )
         is_pandas_date = type(x_formatter).__name__ == "TimeSeries_DateFormatter"
-        for color, (tails, tips) in arrows.items():
+        label, showlegend = _legend_label(props["mplobj"].get_label())
+        for j, (color, (tails, tips)) in enumerate(arrows.items()):
             tails = np.array(tails)
             tips = np.array(tips)
             if log_x:
@@ -1212,6 +1213,7 @@ class PlotlyRenderer(Renderer):
                 v = tips[:, 1] - tails[:, 1]
             self.plotly_fig.add_trace(
                 go.Quiver(
+                    name=label,
                     x=self._convert_x_dates(list(tails[:, 0])),
                     y=tails[:, 1],
                     u=u,
@@ -1220,7 +1222,7 @@ class PlotlyRenderer(Renderer):
                     arrowref="data",
                     lengthmode="raw",
                     lengthfactor=1,
-                    showlegend=False,
+                    showlegend=showlegend if j == 0 else False,
                     marker=go.quiver.Marker(
                         color=color,
                         arrowsize=arrowsize,

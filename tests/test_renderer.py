@@ -2298,3 +2298,37 @@ def test_quiver_transparent_and_zero_linewidth_arrows_are_skipped():
     assert len(traces[0].x) == 1
     assert traces[0].x[0] == pytest.approx(0.0)
     assert traces[0].y[0] == pytest.approx(3.0)
+
+
+def test_quiver_with_legend_label():
+    """Labeled quiver plots export their label once in the legend (even when
+    split across multiple color traces), while unlabeled quivers stay hidden."""
+    fig, ax = plt.subplots()
+    ax.quiver([0, 1], [0, 0], [1, 1], [0, 0], color="navy", label="Wind velocity")
+    ax.quiver(
+        [0, 1],
+        [1, 1],
+        [1, 1],
+        [0, 0],
+        color=["red", "green"],
+        label="Current",
+    )
+    ax.quiver([0, 1], [2, 2], [1, 1], [0, 0], color="gray")
+    ax.legend()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.showlegend is True
+    traces = _quiver_traces(plotly_fig)
+
+    wind = [t for t in traces if t.name == "Wind velocity"]
+    assert len(wind) == 1
+    assert wind[0].showlegend is not False
+
+    current = [t for t in traces if t.name == "Current"]
+    assert len(current) == 2
+    assert sum(t.showlegend is not False for t in current) == 1
+
+    unlabeled = [t for t in traces if t.name is None]
+    assert len(unlabeled) == 1
+    assert unlabeled[0].showlegend is False
