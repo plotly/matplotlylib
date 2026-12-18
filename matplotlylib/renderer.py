@@ -1060,6 +1060,8 @@ class PlotlyRenderer(Renderer):
         (e.g. axhline, axvline, horizontal/vertical axline, or a 2-point
         segment drawn with ``transform=ax.transAxes``) that can be drawn as a
         2-point layout shape."""
+        if self.current_is_3d:
+            return False
         if not props.get("linestyle") or len(props.get("data", [])) != 2:
             return False
         if props["coordinates"] == "axes" and not self._processing_legend:
