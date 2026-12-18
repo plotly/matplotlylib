@@ -2183,10 +2183,10 @@ def test_plot3d_shorthand_axis_colors():
         assert axis.tickfont.color == "#FF7F0E"
 
 
-@pytest.mark.parametrize("nrows,ncols", [(1, 2), (2, 2)])
+@pytest.mark.parametrize("nrows,ncols", [(1, 2), (2, 2), (3, 1)])
 def test_plot3d_subplot_titles_centered_on_their_scenes(nrows, ncols):
-    """In figures of 3D subplots, each title sits at the horizontal
-    position across its scene domain that the matplotlib title has
+    """In figures of 3D subplots, each title sits at the horizontal and
+    vertical position across its scene domain that the matplotlib title has
     across its axes."""
     fig = plt.figure(figsize=(4 * ncols, 4 * nrows))
     axes = []
@@ -2203,14 +2203,66 @@ def test_plot3d_subplot_titles_centered_on_their_scenes(nrows, ncols):
         layout["scene{0}".format(i + 1)] for i in range(1, len(axes))
     ]
     for ax, scene, annotation in zip(axes, scenes, layout.annotations):
-        x_px, _ = ax.title.get_transform().transform(ax.title.get_position())
+        x_px, y_px = ax.title.get_transform().transform(ax.title.get_position())
         bounds = ax.get_position()
         mpl_rel_x = (x_px / fig.bbox.width - bounds.x0) / bounds.width
+        mpl_rel_y = (y_px / fig.bbox.height - bounds.y0) / bounds.height
         rel_x = (annotation.x - scene.domain.x[0]) / (
             scene.domain.x[1] - scene.domain.x[0]
         )
+        rel_y = (annotation.y - scene.domain.y[0]) / (
+            scene.domain.y[1] - scene.domain.y[0]
+        )
         assert annotation.text == ax.get_title()
         assert rel_x == pytest.approx(mpl_rel_x, abs=1e-6)
+        assert rel_y == pytest.approx(mpl_rel_y, abs=1e-6)
+        assert annotation.y > scene.domain.y[1]
+
+
+@pytest.mark.parametrize("nrows,ncols", [(1, 1), (1, 2), (3, 1)])
+def test_plot3d_text2d_positioned_within_scene(nrows, ncols):
+    """Axes-coordinate text2D annotations on all-3D figures sit at the same
+    relative position within their scene domain as in matplotlib."""
+    fig = plt.figure(figsize=(4 * ncols, 4 * nrows))
+    axes = []
+    for i in range(nrows * ncols):
+        ax = fig.add_subplot(nrows, ncols, i + 1, projection="3d")
+        ax.plot([0, 1], [0, 1], [0, 1])
+        ax.text2D(0.05, 0.90, "note {0}".format(i), transform=ax.transAxes)
+        axes.append(ax)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    layout = plotly_fig.layout
+    scenes = [layout.scene] + [
+        layout["scene{0}".format(i + 1)] for i in range(1, len(axes))
+    ]
+    for i, (scene, annotation) in enumerate(zip(scenes, layout.annotations)):
+        rel_x = (annotation.x - scene.domain.x[0]) / (
+            scene.domain.x[1] - scene.domain.x[0]
+        )
+        rel_y = (annotation.y - scene.domain.y[0]) / (
+            scene.domain.y[1] - scene.domain.y[0]
+        )
+        assert annotation.text == "note {0}".format(i)
+        assert rel_x == pytest.approx(0.05, abs=1e-6)
+        assert rel_y == pytest.approx(0.90, abs=1e-6)
+
+
+def test_plot3d_text2d_figure_coords_stay_in_figure_space():
+    """Figure-coordinate text2D annotations on all-3D figures stay in figure
+    space rather than being shifted off-canvas by axes-bounds remapping."""
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.plot([0, 1], [0, 1], [0, 1])
+    ax.text2D(0.05, 0.95, "fig note", transform=fig.transFigure)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    (annotation,) = plotly_fig.layout.annotations
+    assert annotation.text == "fig note"
+    assert annotation.x == pytest.approx(0.05, abs=1e-6)
+    assert annotation.y == pytest.approx(0.95, abs=1e-6)
 
 
 def _add_scatter3d(ax):

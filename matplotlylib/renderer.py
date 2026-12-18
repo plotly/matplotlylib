@@ -265,6 +265,20 @@ class PlotlyRenderer(Renderer):
             x = mpltools.mpl_dates_to_datestrings(x, formatter)
         return x
 
+    def _display_to_3d_paper(self, x_px, y_px):
+        """Map display coordinates to paper coordinates for all-3D figures.
+
+        All-3D figures use zero side and bottom margins while stretching the
+        figure's axes bounds onto [0, 1] for scene domains, so axes-relative
+        text must map through those same axes bounds to line up with scenes.
+        """
+        x0, x1 = self.mpl_x_bounds
+        y0, y1 = self.mpl_y_bounds
+        return (
+            (x_px / self.mpl_fig.bbox.width - x0) / (x1 - x0),
+            (y_px / self.mpl_fig.bbox.height - y0) / (y1 - y0),
+        )
+
     def _open_polar_axes(self, ax, props):
         """Create a plotly polar layout object for a matplotlib polar axes.
 
@@ -1604,10 +1618,20 @@ class PlotlyRenderer(Renderer):
                 return
             if props["coordinates"] != "data" or self.current_is_polar:
                 self.msg += "        Text object isn't on cartesian 'data' axes\n"
-                x_px, y_px = (
-                    props["mplobj"].get_transform().transform(props["position"])
-                )
-                x, y = mpltools.display_to_paper(x_px, y_px, self.plotly_fig["layout"])
+                if self.all_3d and props["coordinates"] == "axes":
+                    x_px, y_px = (
+                        props["mplobj"]
+                        .get_transform()
+                        .transform(props["mplobj"].get_position())
+                    )
+                    x, y = self._display_to_3d_paper(x_px, y_px)
+                else:
+                    x_px, y_px = (
+                        props["mplobj"].get_transform().transform(props["position"])
+                    )
+                    x, y = mpltools.display_to_paper(
+                        x_px, y_px, self.plotly_fig["layout"]
+                    )
                 xref = "paper"
                 yref = "paper"
                 xanchor = props["style"]["halign"]  # no difference here!
@@ -1691,13 +1715,20 @@ class PlotlyRenderer(Renderer):
         self.msg += "        Attempting to draw a title\n"
         if len(self.mpl_fig.axes) > 1:
             self.msg += "          More than one subplot, adding title as annotation\n"
-            x_px, y_px = props["mplobj"].get_transform().transform(props["position"])
-            x, y = mpltools.display_to_paper(x_px, y_px, self.plotly_fig["layout"])
             if self.all_3d:
-                # the scene domains of all-3d figures span the horizontal
-                # axes bounds of the figure
-                x0, x1 = self.mpl_x_bounds
-                x = (x_px / self.mpl_fig.bbox.width - x0) / (x1 - x0)
+                # the scene domains of all-3d figures span the axes bounds of
+                # the figure
+                x_px, y_px = (
+                    props["mplobj"]
+                    .get_transform()
+                    .transform(props["mplobj"].get_position())
+                )
+                x, y = self._display_to_3d_paper(x_px, y_px)
+            else:
+                x_px, y_px = (
+                    props["mplobj"].get_transform().transform(props["position"])
+                )
+                x, y = mpltools.display_to_paper(x_px, y_px, self.plotly_fig["layout"])
             annotation = go.layout.Annotation(
                 text=props["text"],
                 font=go.layout.annotation.Font(
