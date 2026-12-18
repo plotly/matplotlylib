@@ -465,7 +465,7 @@ class PlotlyRenderer(Renderer):
             d["backgroundcolor"] = pane_color
             d["showbackground"] = show_bg
             # Axes3D keeps its 3D axis on/off state in _axis3don
-            if not getattr(ax, "_axis3don", True) or not axis_obj.get_visible():
+            if not getattr(ax, "_axis3don", True):
                 d["visible"] = False
             return d
 
