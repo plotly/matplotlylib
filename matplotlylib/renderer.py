@@ -1372,26 +1372,11 @@ class PlotlyRenderer(Renderer):
                 )
                 return
             textangle = None
-            if props["coordinates"] != "data" or self.current_is_polar:
-                self.msg += "        Text object isn't on cartesian 'data' axes\n"
-                text_obj = props["mplobj"]
-                x_px, y_px = text_obj.get_transform().transform(
-                    text_obj.get_unitless_position()
-                )
-                xanchor = props["style"]["halign"]  # no difference here!
-                yanchor = mpltools.convert_va(props["style"]["valign"])
-                if props["style"]["rotation"] % 360:
-                    # rotated text is placed by the center of its rotated
-                    # bounding box; plotly textangle is clockwise
-                    bbox = text_obj.get_window_extent()
-                    x_px = (bbox.x0 + bbox.x1) / 2
-                    y_px = (bbox.y0 + bbox.y1) / 2
-                    xanchor, yanchor = "center", "middle"
-                    textangle = -props["style"]["rotation"]
-                x, y = mpltools.display_to_paper(x_px, y_px, self.plotly_fig["layout"])
-                xref = "paper"
-                yref = "paper"
-            else:
+            text_obj = props["mplobj"]
+            xanchor = props["style"]["halign"]  # no difference here!
+            yanchor = mpltools.convert_va(props["style"]["valign"])
+            use_paper = props["coordinates"] != "data" or self.current_is_polar
+            if not use_paper:
                 self.msg += "        Text object is linked to 'data' coordinates\n"
                 x, y = props["position"]
                 axis_ct = self.axis_ct
@@ -1403,22 +1388,37 @@ class PlotlyRenderer(Renderer):
                 ):
                     xref = "x{0}".format(self.axis_ct)
                     yref = "y{0}".format(self.axis_ct)
+                    if props["style"]["rotation"] % 360:
+                        textangle = -props["style"]["rotation"]
+                        if xaxis["type"] == "linear" and yaxis["type"] == "linear":
+                            bbox = text_obj.get_window_extent()
+                            x, y = self.current_mpl_ax.transData.inverted().transform(
+                                ((bbox.x0 + bbox.x1) / 2, (bbox.y0 + bbox.y1) / 2)
+                            )
+                            xanchor, yanchor = "center", "middle"
                 else:
                     self.msg += (
                         "            Text object is outside "
                         "plotting area, making 'paper' reference.\n"
                     )
-                    text_obj = props["mplobj"]
-                    x_px, y_px = text_obj.get_transform().transform(
-                        text_obj.get_unitless_position()
-                    )
-                    x, y = mpltools.display_to_paper(
-                        x_px, y_px, self.plotly_fig["layout"]
-                    )
-                    xref = "paper"
-                    yref = "paper"
-                xanchor = props["style"]["halign"]  # no difference here!
-                yanchor = mpltools.convert_va(props["style"]["valign"])
+                    use_paper = True
+            if use_paper:
+                if props["coordinates"] != "data" or self.current_is_polar:
+                    self.msg += "        Text object isn't on cartesian 'data' axes\n"
+                x_px, y_px = text_obj.get_transform().transform(
+                    text_obj.get_unitless_position()
+                )
+                if props["style"]["rotation"] % 360:
+                    # rotated text is placed by the center of its rotated
+                    # bounding box; plotly textangle is clockwise
+                    bbox = text_obj.get_window_extent()
+                    x_px = (bbox.x0 + bbox.x1) / 2
+                    y_px = (bbox.y0 + bbox.y1) / 2
+                    xanchor, yanchor = "center", "middle"
+                    textangle = -props["style"]["rotation"]
+                x, y = mpltools.display_to_paper(x_px, y_px, self.plotly_fig["layout"])
+                xref = "paper"
+                yref = "paper"
             text = props["text"]
             if isinstance(text, str):
                 text = text.replace("\r\n", "\n").replace("\n", "<br>")

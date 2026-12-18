@@ -2276,3 +2276,52 @@ def test_figtext_font_weight_style_and_bbox():
     assert plain.font.style is None
     assert plain.bgcolor is None
     assert plain.bordercolor is None
+
+
+def test_data_text_rotation_converts():
+    """Rotated data-coordinate text converts rotation both inside the axes
+    and when promoted to paper coordinates outside the axes limits."""
+    from matplotlylib.mpltools import display_to_paper
+
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    t_center = ax.text(
+        0.5, 0.5, "inside rotated 45", rotation=45, ha="center", va="center"
+    )
+    t_corner = ax.text(
+        0.2, 0.2, "corner rotated 30", rotation=30, ha="left", va="bottom"
+    )
+    t_outside = ax.text(
+        1.02, 0.5, "outside rotated 90", rotation=90, ha="left", va="center"
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    anns = {ann.text: ann for ann in plotly_fig.layout.annotations}
+
+    for text_obj, expected_angle in [(t_center, -45), (t_corner, -30)]:
+        ann = anns[text_obj.get_text()]
+        assert (ann.xref, ann.yref) == ("x", "y")
+        assert ann.textangle == expected_angle
+        assert (ann.xanchor, ann.yanchor) == ("center", "middle")
+        bbox = text_obj.get_window_extent()
+        exp_x, exp_y = ax.transData.inverted().transform(
+            ((bbox.x0 + bbox.x1) / 2, (bbox.y0 + bbox.y1) / 2)
+        )
+        assert abs(ann.x - exp_x) < 1e-6
+        assert abs(ann.y - exp_y) < 1e-6
+
+    ann_out = anns["outside rotated 90"]
+    assert (ann_out.xref, ann_out.yref) == ("paper", "paper")
+    assert ann_out.textangle == -90
+    assert (ann_out.xanchor, ann_out.yanchor) == ("center", "middle")
+    bbox_out = t_outside.get_window_extent()
+    exp_px, exp_py = display_to_paper(
+        (bbox_out.x0 + bbox_out.x1) / 2,
+        (bbox_out.y0 + bbox_out.y1) / 2,
+        plotly_fig.layout,
+    )
+    assert abs(ann_out.x - exp_px) < 1e-6
+    assert abs(ann_out.y - exp_py) < 1e-6
