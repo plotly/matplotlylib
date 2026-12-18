@@ -296,16 +296,19 @@ def get_figure_properties(fig):
     }
 
 
-def iter_axes(fig):
+def iter_axes(fig, visible_only=False):
     """Yield all `Axes` in `fig`, including nested child axes such as `inset_axes`.
 
     Non-`Axes` entries in `child_axes` (such as `SecondaryAxis`, which inherits
-    from `_AxesBase` rather than `Axes`) are skipped.
+    from `_AxesBase` rather than `Axes`) are skipped. When `visible_only` is
+    True, hidden axes and their child axes are skipped.
     """
     seen = set()
 
     def _walk(ax):
         if ax in seen:
+            return
+        if visible_only and not ax.get_visible():
             return
         seen.add(ax)
         yield ax

@@ -1807,6 +1807,83 @@ def test_nested_inset_axes_and_secondary_axis_skipped():
     assert plotly_fig.layout.polar.domain.x[1] < plotly_fig.layout.xaxis3.domain[1]
 
 
+def test_hidden_polar_subplot_is_skipped_and_preserves_grid():
+    """A polar subplot hidden with set_visible(False) (and any child inset) is
+    omitted from the plotly figure while remaining subplots keep their grid
+    positions."""
+    fig, axes = plt.subplots(2, 2, subplot_kw={"projection": "polar"}, figsize=(8, 8))
+    for ax in axes.flat:
+        ax.plot([0, np.pi], [0.5, 1.0])
+    axes[1, 1].set_title("Hidden")
+    hidden_inset = axes[1, 1].inset_axes([0.5, 0.5, 0.4, 0.4], projection="polar")
+    hidden_inset.plot([0, 1], [0.5, 1.0])
+    axes[1, 1].set_visible(False)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    layout_json = plotly_fig.layout.to_plotly_json()
+    assert sorted(k for k in layout_json if k.startswith("polar")) == [
+        "polar",
+        "polar2",
+        "polar3",
+    ]
+    assert len(plotly_fig.data) == 3
+    assert all(a.text != "Hidden" for a in plotly_fig.layout.annotations)
+    # Remaining subplots keep their 2x2 grid slots (polar3 stays in bottom-left)
+    assert plotly_fig.layout.polar3.domain.x[1] < plotly_fig.layout.polar2.domain.x[0]
+    assert plotly_fig.layout.polar3.domain.y[1] < plotly_fig.layout.polar.domain.y[0]
+
+
+def test_polar_axis_off_frame_off_patch_hidden_and_axis_visibility():
+    """Polar subplots respect axis('off'), set_frame_on(False),
+    patch.set_visible(False), and individual xaxis/yaxis visibility."""
+    fig, axes = plt.subplots(1, 5, subplot_kw={"projection": "polar"}, figsize=(15, 3))
+    for ax in axes:
+        ax.plot([0, np.pi], [0.5, 1.0])
+
+    axes[0].axis("off")
+    axes[1].set_frame_on(False)
+    axes[2].patch.set_visible(False)
+    axes[3].xaxis.set_visible(False)
+    axes[4].yaxis.set_visible(False)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    # axis("off"): transparent bg, both angular and radial axes hidden
+    p_off = plotly_fig.layout.polar
+    assert p_off.bgcolor == "rgba(0,0,0,0)"
+    assert p_off.angularaxis.visible is False
+    assert p_off.radialaxis.visible is False
+
+    # set_frame_on(False): transparent bg, no circular outline, grids kept
+    p_noframe = plotly_fig.layout.polar2
+    assert p_noframe.bgcolor == "rgba(0,0,0,0)"
+    assert p_noframe.angularaxis.showline is False
+    assert p_noframe.angularaxis.showgrid is True
+    assert p_noframe.radialaxis.showgrid is True
+
+    # patch.set_visible(False): transparent bg, circular outline and grids kept
+    p_nopatch = plotly_fig.layout.polar3
+    assert p_nopatch.bgcolor == "rgba(0,0,0,0)"
+    assert p_nopatch.angularaxis.showline is True
+    assert p_nopatch.angularaxis.showgrid is True
+
+    # xaxis.set_visible(False): frame & bg kept, angular grid/labels hidden
+    p_nox = plotly_fig.layout.polar4
+    assert p_nox.bgcolor == "#FFFFFF"
+    assert p_nox.angularaxis.showline is True
+    assert p_nox.angularaxis.showgrid is False
+    assert p_nox.angularaxis.showticklabels is False
+    assert p_nox.radialaxis.showgrid is True
+
+    # yaxis.set_visible(False): frame & bg & angular kept, radial axis hidden
+    p_noy = plotly_fig.layout.polar5
+    assert p_noy.bgcolor == "#FFFFFF"
+    assert p_noy.angularaxis.showline is True
+    assert p_noy.angularaxis.showgrid is True
+    assert p_noy.radialaxis.visible is False
+
+
 def _polar_axes(mixed):
     """Return a figure and its polar axes, after a cartesian line plot if mixed."""
     if mixed:

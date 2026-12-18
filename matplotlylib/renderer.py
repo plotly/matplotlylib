@@ -263,36 +263,57 @@ class PlotlyRenderer(Renderer):
                 rotation + theta_direction * theta for theta in (thetamin, thetamax)
             ]
             sector = [min(ends), max(ends)]
+        axison = props.get("axison", True)
+        frame_on = props.get("frame_on", True)
+        patch_visible = props.get("patch_visible", True)
+        show_bg = axison and frame_on and patch_visible
+        show_frame = axison and frame_on and (frame["visible"] if frame else True)
+        angular_visible = axison and (
+            axes[0].get("visible", True) if len(axes) > 0 else True
+        )
+        radial_visible = axison and (
+            axes[1].get("visible", True) if len(axes) > 1 else True
+        )
+        angularaxis = dict(
+            rotation=rotation,
+            direction=("counterclockwise" if theta_direction >= 0 else "clockwise"),
+            tickvals=[float(t) for t in np.degrees(ax.xaxis.get_majorticklocs())],
+            ticktext=[t.get_text() for t in ax.xaxis.get_majorticklabels()],
+            showgrid=angular_visible and angular_grid.get("gridOn", True),
+            gridcolor=_export_color(angular_grid.get("color", "#B0B0B0")),
+            showline=show_frame,
+            linecolor=(_export_color(frame["color"]) if frame else "black"),
+            linewidth=frame["linewidth"] if frame else 1,
+        )
+        if not angular_visible:
+            if show_frame:
+                angularaxis["showticklabels"] = False
+                angularaxis["ticks"] = ""
+            else:
+                angularaxis["visible"] = False
+        radialaxis = dict(
+            type="log" if log_radius else None,
+            range=[
+                float(np.log10(v)) if log_radius else float(v) for v in (rmin, rmax)
+            ],
+            tickvals=[float(t) for t in ax.yaxis.get_majorticklocs()],
+            ticktext=[
+                mpltools.convert_mathtext_label(t.get_text())
+                for t in ax.yaxis.get_majorticklabels()
+            ],
+            showgrid=radial_visible and radial_grid.get("gridOn", True),
+            gridcolor=_export_color(radial_grid.get("color", "#B0B0B0")),
+            showline=False,
+        )
+        if not radial_visible:
+            radialaxis["visible"] = False
         self.plotly_fig["layout"][self.current_polar_subplot] = go.layout.Polar(
             domain=domain,
             sector=sector,
             hole=hole,
-            bgcolor=_export_color(props["axesbg"]),
-            angularaxis=dict(
-                rotation=rotation,
-                direction=("counterclockwise" if theta_direction >= 0 else "clockwise"),
-                tickvals=[float(t) for t in np.degrees(ax.xaxis.get_majorticklocs())],
-                ticktext=[t.get_text() for t in ax.xaxis.get_majorticklabels()],
-                showgrid=angular_grid.get("gridOn", True),
-                gridcolor=_export_color(angular_grid.get("color", "#B0B0B0")),
-                showline=frame["visible"] if frame else True,
-                linecolor=(_export_color(frame["color"]) if frame else "black"),
-                linewidth=frame["linewidth"] if frame else 1,
-            ),
-            radialaxis=dict(
-                type="log" if log_radius else None,
-                range=[
-                    float(np.log10(v)) if log_radius else float(v) for v in (rmin, rmax)
-                ],
-                tickvals=[float(t) for t in ax.yaxis.get_majorticklocs()],
-                ticktext=[
-                    mpltools.convert_mathtext_label(t.get_text())
-                    for t in ax.yaxis.get_majorticklabels()
-                ],
-                showgrid=radial_grid.get("gridOn", True),
-                gridcolor=_export_color(radial_grid.get("color", "#B0B0B0")),
-                showline=False,
-            ),
+            bgcolor=_export_color(props["axesbg"]) if show_bg else "rgba(0,0,0,0)",
+            angularaxis=angularaxis,
+            radialaxis=radialaxis,
         )
 
     def open_figure(self, fig, props):
