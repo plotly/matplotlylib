@@ -16,6 +16,7 @@ from matplotlib import transforms
 import numpy as np
 import plotly.graph_objs as go
 from matplotlylib.mplexporter import Renderer
+from matplotlylib.mplexporter.utils import get_axes_bounds_in_figure
 from matplotlylib import mpltools
 from matplotlylib.mpltools import _export_color
 
@@ -455,10 +456,11 @@ class PlotlyRenderer(Renderer):
             yaxis["ticks"] = ""
 
         overlay_ax_ct = None
+        ax_bounds = get_axes_bounds_in_figure(ax)
         for prev_ax, prev_ct in self.axes_list:
             # Overlay only axes that cover the same area. Shared-axis subplots, such
             # as the ones from plt.subplots(sharex=True), sit in different places.
-            if ax.get_position().bounds == prev_ax.get_position().bounds:
+            if ax_bounds == get_axes_bounds_in_figure(prev_ax):
                 overlay_ax_ct = prev_ct
                 break
 

@@ -13,7 +13,7 @@ import matplotlib.dates
 
 from plotly.colors import hex_to_rgb
 
-from matplotlylib.mplexporter.utils import export_color
+from matplotlylib.mplexporter.utils import export_color, get_axes_bounds_in_figure
 
 
 def check_bar_match(old_bar, new_bar):
@@ -230,7 +230,7 @@ def get_axes_bounds(fig):
     """
     x_min, x_max, y_min, y_max = [], [], [], []
     for axes_obj in fig.get_axes():
-        bounds = axes_obj.get_position().bounds
+        bounds = get_axes_bounds_in_figure(axes_obj)
         x_min.append(bounds[0])
         x_max.append(bounds[0] + bounds[2])
         y_min.append(bounds[1])

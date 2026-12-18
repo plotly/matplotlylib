@@ -2258,6 +2258,9 @@ def test_imshow_in_subfigures():
     plotly_fig = mpl_to_plotly(fig)
 
     assert len(plotly_fig.layout.images) == 2
+    assert plotly_fig.layout.xaxis.domain[1] < plotly_fig.layout.xaxis2.domain[0]
+    assert plotly_fig.layout.xaxis2.overlaying is None
+    assert plotly_fig.layout.yaxis2.overlaying is None
     png0 = _decode_layout_image(plotly_fig.layout.images[0])
     png1 = _decode_layout_image(plotly_fig.layout.images[1])
     h0, w0 = png0.shape[:2]
@@ -2270,7 +2273,7 @@ def test_imshow_in_subfigures():
 
 def test_imshow_in_nested_subfigures():
     """imshow images inside nested subfigures keep all ancestor subfigures
-    visible while rendering so the exported png is not blank."""
+    visible while rendering and place every subplot at its root-figure domain."""
     data = np.zeros((10, 10))
     data[0, :] = 1.0
     fig = plt.figure(figsize=(8, 6))
@@ -2278,12 +2281,21 @@ def test_imshow_in_nested_subfigures():
     outer[0].set_facecolor("yellow")
     inner = outer[0].subfigures(2, 1)
     inner[0].set_facecolor("green")
-    ax = inner[0].subplots()
-    im = ax.imshow(data, cmap="viridis", aspect="auto")
+    ax_top = inner[0].subplots()
+    im = ax_top.imshow(data, cmap="viridis", aspect="auto")
+    ax_bot = inner[1].subplots()
+    ax_bot.plot([0, 1], [0, 1])
+    ax_right = outer[1].subplots()
+    ax_right.plot([0, 1], [1, 0])
 
     plotly_fig = mpl_to_plotly(fig)
 
     assert len(plotly_fig.layout.images) == 1
+    assert plotly_fig.layout.yaxis2.domain[1] < plotly_fig.layout.yaxis.domain[0]
+    assert plotly_fig.layout.xaxis.domain[1] < plotly_fig.layout.xaxis3.domain[0]
+    assert plotly_fig.layout.xaxis2.domain[1] < plotly_fig.layout.xaxis3.domain[0]
+    assert plotly_fig.layout.xaxis2.overlaying is None
+    assert plotly_fig.layout.xaxis3.overlaying is None
     png = _decode_layout_image(plotly_fig.layout.images[0])
     height, width = png.shape[:2]
     assert np.allclose(
@@ -2292,3 +2304,24 @@ def test_imshow_in_nested_subfigures():
     assert np.allclose(
         png[int(height * 0.95), width // 2, :3], im.cmap(0.0)[:3], atol=0.02
     )
+
+
+def test_subfigures_twinx_overlays_only_its_parent_axes():
+    """Twin axes inside a subfigure still overlay their parent axes while
+    sibling subfigures stay separate."""
+    fig = plt.figure(figsize=(8, 4))
+    left_sf, right_sf = fig.subfigures(1, 2)
+    ax0 = left_sf.subplots()
+    ax0.plot([0, 1], [0, 1])
+    ax0_twin = ax0.twinx()
+    ax0_twin.plot([0, 1], [10, 20])
+    ax1 = right_sf.subplots()
+    ax1.imshow(np.zeros((6, 8)), cmap="gray")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.xaxis2.overlaying == "x"
+    assert plotly_fig.layout.yaxis2.overlaying == "y"
+    assert plotly_fig.layout.xaxis3.overlaying is None
+    assert plotly_fig.layout.yaxis3.overlaying is None
+    assert plotly_fig.layout.xaxis.domain[1] < plotly_fig.layout.xaxis3.domain[0]
