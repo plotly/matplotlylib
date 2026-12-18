@@ -1415,12 +1415,11 @@ class PlotlyRenderer(Renderer):
                     yref = "paper"
                 xanchor = props["style"]["halign"]  # no difference here!
                 yanchor = mpltools.convert_va(props["style"]["valign"])
+            text = props["text"]
+            if isinstance(text, str):
+                text = text.replace("\r\n", "\n").replace("\n", "<br>")
             annotation = go.layout.Annotation(
-                text=(
-                    str(props["text"])
-                    if isinstance(props["text"], str)
-                    else props["text"]
-                ),
+                text=text,
                 opacity=props["style"]["alpha"],
                 x=x,
                 y=y,

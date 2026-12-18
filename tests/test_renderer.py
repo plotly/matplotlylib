@@ -2111,3 +2111,22 @@ def test_supxlabel_sets_bottom_yanchor():
     ann = plotly_fig.layout.annotations[0]
     assert ann.text == "x label"
     assert ann.yanchor == "bottom"
+
+
+def test_figtext_multiline_converts_newlines_to_br():
+    """Multiline figure texts convert newlines to HTML <br> tags for plotly."""
+    fig, (ax1, ax2) = plt.subplots(1, 2)
+    ax1.plot([0, 1], [0, 1])
+    ax2.plot([0, 1], [1, 0])
+    fig.suptitle("Main Title\nSecond Line")
+    fig.supylabel("Velocity\n(m/s)")
+    fig.text(0.5, 0.5, "A\nB\nC", multialignment="right")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    anns = {ann.text: ann for ann in plotly_fig.layout.annotations}
+    assert "Main Title<br>Second Line" in anns
+    assert "Velocity<br>(m/s)" in anns
+    assert anns["Velocity<br>(m/s)"].textangle == -90
+    assert "A<br>B<br>C" in anns
+    assert anns["A<br>B<br>C"].align == "right"
