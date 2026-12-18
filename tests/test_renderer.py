@@ -2458,34 +2458,45 @@ def test_plot3d_translucent_panes_on_transparent_axes():
     assert scene.xaxis.backgroundcolor == "rgb(185, 121, 185)"
 
 
-@pytest.mark.parametrize(
-    "add_line",
-    [
-        pytest.param(lambda ax: ax.axhline(0.5), id="axhline"),
-        pytest.param(lambda ax: ax.axvline(0.5), id="axvline"),
-        pytest.param(
-            lambda ax: ax.plot([0.1, 0.9], [0.5, 0.5], transform=ax.transAxes),
-            id="transAxes",
-        ),
-    ],
-)
-@pytest.mark.parametrize("with_2d", [False, True], ids=["3d-only", "after-2d"])
-def test_plot3d_non_data_lines_warn_and_do_not_leak_2d_shapes(add_line, with_2d):
+_NON_DATA_3D_LINES = [
+    pytest.param(lambda ax: ax.axhline(0.5), id="axhline"),
+    pytest.param(lambda ax: ax.axvline(0.5), id="axvline"),
+    pytest.param(
+        lambda ax: ax.plot([0.1, 0.9], [0.5, 0.5], transform=ax.transAxes),
+        id="transAxes",
+    ),
+]
+
+
+@pytest.mark.parametrize("add_line", _NON_DATA_3D_LINES)
+def test_plot3d_non_data_lines_warn_and_are_skipped(add_line):
     """Non-data lines (axhline, axvline, transAxes segments) on 3D axes warn
     and are skipped instead of emitting 2D layout shapes."""
     fig = plt.figure()
-    if with_2d:
-        ax2d = fig.add_subplot(1, 2, 1)
-        ax2d.plot([0, 1], [0, 1])
-        ax3d = fig.add_subplot(1, 2, 2, projection="3d")
-    else:
-        ax3d = fig.add_subplot(projection="3d")
+    ax = fig.add_subplot(projection="3d")
+    ax.plot([0, 1], [0, 1], [0, 1])
+    add_line(ax)
+
+    with pytest.warns(UserWarning, match="Line2D objects from matplotlib"):
+        plotly_fig = mpl_to_plotly(fig)
+
+    assert [trace.type for trace in plotly_fig.data] == ["scatter3d"]
+    assert not plotly_fig.layout.shapes
+
+
+@pytest.mark.parametrize("add_line", _NON_DATA_3D_LINES)
+def test_plot3d_non_data_lines_stay_off_preceding_2d_subplot(add_line):
+    """Non-data lines on a 3D axes warn and do not leak 2D layout shapes onto
+    a preceding 2D subplot."""
+    fig = plt.figure()
+    ax2d = fig.add_subplot(1, 2, 1)
+    ax2d.plot([0, 1], [0, 1])
+    ax3d = fig.add_subplot(1, 2, 2, projection="3d")
     ax3d.plot([0, 1], [0, 1], [0, 1])
     add_line(ax3d)
 
     with pytest.warns(UserWarning, match="Line2D objects from matplotlib"):
         plotly_fig = mpl_to_plotly(fig)
 
-    expected_types = ["scatter", "scatter3d"] if with_2d else ["scatter3d"]
-    assert [trace.type for trace in plotly_fig.data] == expected_types
+    assert [trace.type for trace in plotly_fig.data] == ["scatter", "scatter3d"]
     assert not plotly_fig.layout.shapes
