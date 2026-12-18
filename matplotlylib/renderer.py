@@ -219,9 +219,9 @@ class PlotlyRenderer(Renderer):
         of positive angles, so both are taken from the matplotlib axes
         to map the two coordinate systems onto each other. Background,
         grid, frame, and tick label colors and sizes are taken from the
-        matplotlib axes like they are for cartesian axes. Theta limits that span less than the
-        full circle set the plotly sector, which is in screen degrees
-        counterclockwise from the right. plotly keeps the rotation in
+        matplotlib axes like they are for cartesian axes. Theta limits that
+        span less than the full circle set the plotly sector, which is in
+        screen degrees counterclockwise from the right. plotly keeps the rotation in
         [-180, 180) and shows the angular ticks whose values lie in the
         sector measured from that rotation, so the limits are placed from
         the rotation in that range. A log radial scale sets a log radial
