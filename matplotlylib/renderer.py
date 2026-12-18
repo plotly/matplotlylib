@@ -1030,7 +1030,7 @@ class PlotlyRenderer(Renderer):
             if xs:
                 xs.append(None)
                 ys.append(None)
-            xs.extend(vertices[:, 0])
+            xs.extend(self._convert_x_dates(vertices[:, 0]))
             ys.extend(vertices[:, 1])
 
         for (facecolor, edgecolor, linewidth), (xs, ys) in groups.items():

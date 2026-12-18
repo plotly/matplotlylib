@@ -2127,3 +2127,29 @@ def test_hexbin_zero_bins_draws_nothing(scale, recwarn):
 
     assert not any("out of this world" in str(w.message) for w in recwarn)
     assert len(plotly_fig.data) == 0
+
+
+def test_hexbin_date_xaxis():
+    """Hexbins on a date x-axis export date strings, not raw matplotlib date
+    numbers, including across None-separated bins."""
+    rng = np.random.default_rng(0)
+    dates = [
+        datetime.datetime(2023, 1, 1) + datetime.timedelta(days=float(d))
+        for d in rng.uniform(0, 30, 500)
+    ]
+    y = rng.standard_normal(500)
+    fig, ax = plt.subplots()
+    hb = ax.hexbin(mdates.date2num(dates), y, gridsize=6)
+    ax.xaxis_date()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.xaxis.type == "date"
+    assert len(plotly_fig.data) >= 1
+    assert any(None in trace.x for trace in plotly_fig.data)
+    all_xs = [x for trace in plotly_fig.data for x in trace.x if x is not None]
+    assert len(all_xs) == hb.get_offsets().shape[0] * 7
+    assert all(isinstance(x, str) for x in all_xs)
+    parsed = [datetime.datetime.fromisoformat(x) for x in all_xs]
+    assert min(parsed) >= datetime.datetime(2022, 12, 20)
+    assert max(parsed) <= datetime.datetime(2023, 2, 10)
