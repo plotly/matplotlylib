@@ -392,7 +392,12 @@ class PlotlyRenderer(Renderer):
             y=mpltools.convert_y_domain(bounds, self.mpl_y_bounds),
         )
 
-        bg_rgba = ax.patch.get_facecolor()
+        bg_rgb = (1.0, 1.0, 1.0)
+        for patch in (self.mpl_fig.patch, ax.patch):
+            if patch.get_visible():
+                rgba = patch.get_facecolor()
+                a = rgba[3]
+                bg_rgb = tuple(rgba[i] * a + bg_rgb[i] * (1.0 - a) for i in range(3))
 
         def _axis_dict(axis_name):
             axis_obj = getattr(ax, axis_name + "axis")
@@ -409,7 +414,7 @@ class PlotlyRenderer(Renderer):
             show_bg = axis_obj.pane.get_visible() and alpha > 0.0
             if alpha < 1.0:
                 blended = tuple(
-                    fc[i] * alpha + bg_rgba[i] * (1.0 - alpha) for i in range(3)
+                    fc[i] * alpha + bg_rgb[i] * (1.0 - alpha) for i in range(3)
                 )
                 pane_color = "rgb({0}, {1}, {2})".format(
                     int(round(blended[0] * 255)),
@@ -451,7 +456,11 @@ class PlotlyRenderer(Renderer):
         camera = _scene_camera(ax)
         scene_kwargs = dict(
             domain=domain,
-            bgcolor=_export_color(props["axesbg"]),
+            bgcolor=(
+                _export_color(props["axesbg"])
+                if props.get("patch_visible", True)
+                else "rgba(0,0,0,0)"
+            ),
             xaxis=_axis_dict("x"),
             yaxis=_axis_dict("y"),
             zaxis=_axis_dict("z"),

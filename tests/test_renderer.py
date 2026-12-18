@@ -2412,3 +2412,47 @@ def test_plot3d_does_not_overwrite_2d_plot_bgcolor():
 
     assert plotly_fig.layout.plot_bgcolor == "#FFFFE0"
     assert plotly_fig.layout.scene.bgcolor == "#ADD8E6"
+
+
+def test_plot3d_translucent_panes_on_transparent_axes():
+    """Translucent 3D panes over a transparent, hidden, or semi-transparent
+    axes patch composite over the figure background rather than black."""
+    # Transparent axes on default white figure
+    fig = plt.figure(facecolor="white")
+    ax = fig.add_subplot(projection="3d")
+    ax.set_facecolor("none")
+    ax.plot([0, 1], [0, 1], [0, 1])
+
+    scene = mpl_to_plotly(fig).layout.scene
+    assert scene.xaxis.backgroundcolor == "rgb(249, 249, 249)"
+    assert scene.yaxis.backgroundcolor == "rgb(242, 242, 242)"
+    assert scene.zaxis.backgroundcolor == "rgb(245, 245, 245)"
+
+    # Transparent axes on navy figure: x pane (0.95, 0.95, 0.95, 0.5) over (0, 0, 128/255)
+    fig = plt.figure(facecolor="navy")
+    ax = fig.add_subplot(projection="3d")
+    ax.set_facecolor("none")
+    ax.plot([0, 1], [0, 1], [0, 1])
+
+    scene = mpl_to_plotly(fig).layout.scene
+    assert scene.xaxis.backgroundcolor == "rgb(121, 121, 185)"
+
+    # Hidden axes patch on navy figure
+    fig = plt.figure(facecolor="navy")
+    ax = fig.add_subplot(projection="3d")
+    ax.patch.set_visible(False)
+    ax.plot([0, 1], [0, 1], [0, 1])
+
+    scene = mpl_to_plotly(fig).layout.scene
+    assert scene.bgcolor == "rgba(0,0,0,0)"
+    assert scene.xaxis.backgroundcolor == "rgb(121, 121, 185)"
+
+    # Semi-transparent red axes over blue figure -> purple (0.5, 0, 0.5) behind panes
+    fig = plt.figure(facecolor="blue")
+    ax = fig.add_subplot(projection="3d")
+    ax.set_facecolor((1.0, 0.0, 0.0, 0.5))
+    ax.plot([0, 1], [0, 1], [0, 1])
+
+    scene = mpl_to_plotly(fig).layout.scene
+    # x pane (0.95, 0.95, 0.95, 0.5) over (0.5, 0.0, 0.5) -> (0.725, 0.475, 0.725) -> (185, 121, 185)
+    assert scene.xaxis.backgroundcolor == "rgb(185, 121, 185)"
