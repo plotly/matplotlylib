@@ -1112,6 +1112,9 @@ class PlotlyRenderer(Renderer):
         axes). Each arrow is anchored at its tail in data coordinates, with
         u/v reaching its tip in axis units: data units on linear axes,
         decades on log axes and milliseconds on date axes."""
+        if not props["mplobj"].get_visible():
+            self.msg += "    Quiver is hidden, not drawing\n"
+            return
         if self.current_is_polar:
             self.msg += "    Quiver on polar axes, not drawing\n"
             warnings.warn("Quiver plots on polar axes are not converted. Ignoring.")
@@ -1127,6 +1130,7 @@ class PlotlyRenderer(Renderer):
         facecolors = mpltools.convert_rgba_array(props["styles"]["facecolor"])
         face_rgba = np.asarray(props["styles"]["facecolor"], dtype=float).reshape(-1, 4)
         edgecolors = mpltools.convert_rgba_array(props["styles"]["edgecolor"])
+        edge_rgba = np.asarray(props["styles"]["edgecolor"], dtype=float).reshape(-1, 4)
         linewidths = np.atleast_1d(props["styles"]["linewidth"])
         axis_ref = str(self.axis_ct)
         log_x = self.plotly_fig["layout"]["xaxis" + axis_ref]["type"] == "log"
@@ -1138,18 +1142,21 @@ class PlotlyRenderer(Renderer):
             verts = np.asarray(path[0], dtype=float)
             if len(verts) < 7 or not np.all(np.isfinite(pivot)):
                 continue
+            # plotly arrows have a single color: the face color, or the edge
+            # color for arrows drawn only as outlines; skip invisible arrows
+            if _per_path(face_rgba, i, (0, 0, 0, 0))[3] > 0:
+                color = _per_path(facecolors, i, "rgba(0,0,0,0)")
+            elif (
+                _per_path(linewidths, i, 0) > 0
+                and _per_path(edge_rgba, i, (0, 0, 0, 0))[3] > 0
+            ):
+                color = _per_path(edgecolors, i, "rgba(0,0,0,0)")
+            else:
+                continue
             pivot_px = np.asarray(pivot_trans.transform(pivot), dtype=float)
             # the tail is the midpoint of the tail cap, the tip is vertex 3
             tail_vertex = (verts[0] + verts[6]) / 2
             tip_vertex = verts[3]
-            # plotly arrows have a single color: the face color, or the edge
-            # color for arrows drawn only as outlines
-            if _per_path(face_rgba, i, (0, 0, 0, 0))[3] > 0:
-                color = _per_path(facecolors, i, "rgba(0,0,0,0)")
-            elif _per_path(linewidths, i, 0) > 0:
-                color = _per_path(edgecolors, i, "rgba(0,0,0,0)")
-            else:
-                color = "rgba(0,0,0,0)"
             tails, tips = arrows.setdefault(color, ([], []))
             tails.append(to_data.transform(pivot_px + tail_vertex))
             tips.append(to_data.transform(pivot_px + tip_vertex))

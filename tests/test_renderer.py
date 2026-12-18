@@ -2255,3 +2255,46 @@ def test_quiver_pandas_time_series_axis_u_in_milliseconds(freq):
         )
         expected_u = (tip_dt - tail_dt).total_seconds() * 1000
         assert trace.u[i] == pytest.approx(expected_u, rel=1e-6, abs=1e-3)
+
+
+def test_only_visible_quiver_exports():
+    """Hidden quiver plots (set_visible(False)) are not exported."""
+    fig, ax = plt.subplots()
+    ax.quiver([0, 1], [0, 0], [1, 1], [0, 0], color="blue")
+    hidden = ax.quiver([0, 1], [1, 1], [1, 1], [0, 0], color="red")
+    hidden.set_visible(False)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    traces = _quiver_traces(plotly_fig)
+    assert [t.marker.color for t in traces] == ["rgba(0,0,255,1.0)"]
+    assert len(traces[0].x) == 2
+
+
+def test_quiver_transparent_and_zero_linewidth_arrows_are_skipped():
+    """Arrows with no visible face or edge (facecolor 'none' with edgecolor
+    'none' or linewidth 0, or zero alpha) are skipped rather than exported
+    as transparent traces."""
+    fig, ax = plt.subplots()
+    ax.quiver([0, 1], [0, 0], [1, 1], [0, 0], facecolor="none", edgecolor="none")
+    ax.quiver(
+        [0, 1], [1, 1], [1, 1], [0, 0], facecolor="none", edgecolor="none", linewidth=2
+    )
+    ax.quiver(
+        [0, 1], [2, 2], [1, 1], [0, 0], facecolor="none", edgecolor="red", linewidth=0
+    )
+    ax.quiver(
+        [0, 1],
+        [3, 3],
+        [1, 1],
+        [0, 0],
+        color=[(0.0, 0.0, 1.0, 1.0), (1.0, 0.0, 0.0, 0.0)],
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    traces = _quiver_traces(plotly_fig)
+    assert [t.marker.color for t in traces] == ["rgba(0,0,255,1.0)"]
+    assert len(traces[0].x) == 1
+    assert traces[0].x[0] == pytest.approx(0.0)
+    assert traces[0].y[0] == pytest.approx(3.0)
