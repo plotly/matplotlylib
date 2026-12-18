@@ -7,6 +7,7 @@ with the matplotlylib package.
 
 """
 
+import datetime
 import math
 import warnings
 
@@ -936,13 +937,23 @@ class PlotlyRenderer(Renderer):
             x_left, x_right = math.log10(x_left), math.log10(x_right)
         if ax.get_yscale() == "log":
             y_bottom, y_top = math.log10(y_bottom), math.log10(y_top)
-        sizex = abs(x_right - x_left)
         if self.x_is_mpl_date:
-            # mpl dates are in days, plotly date axes in milliseconds
-            sizex *= 24 * 60 * 60 * 1000
+            x, x_end = self._convert_x_dates([x_left, x_right])
+            if isinstance(x, str) and isinstance(x_end, str):
+                # Compute duration from the converted timestamps so both
+                # matplotlib date numbers (in days) and pandas period ordinals
+                # (in hours, minutes, months, years, ...) map to milliseconds.
+                dt_left = datetime.datetime.fromisoformat(x)
+                dt_right = datetime.datetime.fromisoformat(x_end)
+                sizex = abs((dt_right - dt_left).total_seconds()) * 1000
+            else:
+                sizex = abs(x_right - x_left) * 24 * 60 * 60 * 1000
+        else:
+            x = x_left
+            sizex = abs(x_right - x_left)
         img = go.layout.Image(
             source="data:image/png;base64,{0}".format(props["imdata"]),
-            x=self._convert_x_dates([x_left])[0],
+            x=x,
             y=y_top,
             sizex=sizex,
             sizey=abs(y_top - y_bottom),

@@ -2325,3 +2325,37 @@ def test_subfigures_twinx_overlays_only_its_parent_axes():
     assert plotly_fig.layout.xaxis3.overlaying is None
     assert plotly_fig.layout.yaxis3.overlaying is None
     assert plotly_fig.layout.xaxis.domain[1] < plotly_fig.layout.xaxis3.domain[0]
+
+
+@pytest.mark.parametrize(
+    "freq, expected_end",
+    [
+        ("h", "2024-01-01 03:00:00"),
+        ("15min", "2024-01-01 00:45:00"),
+        ("MS", "2024-04-01 00:00:00"),
+        ("YS", "2027-01-01 00:00:00"),
+    ],
+)
+def test_imshow_on_pandas_time_series_date_x_axis(freq, expected_end):
+    """On a pandas regular time-series x-axis, sizex is the actual duration
+    in milliseconds rather than assuming x-axis period ordinals are days."""
+    import pandas as pd
+
+    series = pd.Series(
+        [1, 3, 2, 4], index=pd.date_range("2024-01-01", periods=4, freq=freq)
+    )
+    fig, ax = plt.subplots()
+    series.plot(ax=ax)
+    x0, x1 = ax.get_xlim()
+    ax.imshow(np.random.rand(6, 8), extent=(x0, x1, 0, 5), aspect="auto")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.xaxis.type == "date"
+    img = plotly_fig.layout.images[0]
+    assert img.x == "2024-01-01 00:00:00"
+    expected_ms = (
+        datetime.datetime.fromisoformat(expected_end)
+        - datetime.datetime.fromisoformat(img.x)
+    ).total_seconds() * 1000
+    assert img.sizex == pytest.approx(expected_ms)
