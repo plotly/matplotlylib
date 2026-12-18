@@ -296,11 +296,28 @@ def get_figure_properties(fig):
     }
 
 
+def get_axes_figure_bounds(ax):
+    """Return `(x0, y0, width, height)` of `ax` in root-figure coordinates.
+
+    For axes directly on the root figure this equals `ax.get_position().bounds`.
+    For axes inside a `SubFigure` (including nested subfigures), `get_position()`
+    is relative to the parent `SubFigure`, so `ax.bbox` is transformed into the
+    root figure's `transFigure` coordinates instead.
+    """
+    fig = ax.figure
+    root_fig = fig
+    while getattr(root_fig, "figure", None) not in (None, root_fig):
+        root_fig = root_fig.figure
+    if root_fig is fig:
+        return ax.get_position().bounds
+    return root_fig.transFigure.inverted().transform_bbox(ax.bbox).bounds
+
+
 def get_axes_properties(ax):
     props = {
         "axesbg": export_color(ax.patch.get_facecolor()),
         "axesbgalpha": ax.patch.get_alpha(),
-        "bounds": ax.get_position().bounds,
+        "bounds": get_axes_figure_bounds(ax),
         "dynamic": ax.get_navigate(),
         "axison": ax.axison,
         "frame_on": ax.get_frame_on(),

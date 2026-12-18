@@ -1671,6 +1671,72 @@ def test_mixed_cartesian_and_polar_subplots_domain():
     assert plotly_fig.layout.xaxis.domain[1] <= plotly_fig.layout.polar.domain.x[0]
 
 
+def test_subfigures_polar_subplots_domain():
+    """Polar subplots inside horizontal and vertical SubFigures keep distinct,
+    non-overlapping root-figure domains."""
+    fig = plt.figure(figsize=(10, 4))
+    sf_left, sf_right = fig.subfigures(1, 2)
+    ax1 = sf_left.subplots(subplot_kw={"projection": "polar"})
+    ax2 = sf_right.subplots(subplot_kw={"projection": "polar"})
+    ax1.plot([0, 1], [0, 1])
+    ax2.plot([0, 1], [0, 2])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.polar.domain.x[0] == pytest.approx(0.0)
+    assert plotly_fig.layout.polar2.domain.x[1] == pytest.approx(1.0)
+    assert plotly_fig.layout.polar.domain.x[1] < plotly_fig.layout.polar2.domain.x[0]
+    assert list(plotly_fig.layout.polar.domain.y) == pytest.approx([0.0, 1.0])
+    assert list(plotly_fig.layout.polar2.domain.y) == pytest.approx([0.0, 1.0])
+
+    fig_v = plt.figure(figsize=(5, 8))
+    sf_top, sf_bottom = fig_v.subfigures(2, 1)
+    ax_top = sf_top.subplots(subplot_kw={"projection": "polar"})
+    ax_bottom = sf_bottom.subplots(subplot_kw={"projection": "polar"})
+    ax_top.plot([0, 1], [0, 1])
+    ax_bottom.plot([0, 1], [0, 2])
+
+    plotly_fig_v = mpl_to_plotly(fig_v)
+
+    assert plotly_fig_v.layout.polar.domain.y[1] == pytest.approx(1.0)
+    assert plotly_fig_v.layout.polar2.domain.y[0] == pytest.approx(0.0)
+    assert (
+        plotly_fig_v.layout.polar2.domain.y[1] < plotly_fig_v.layout.polar.domain.y[0]
+    )
+
+
+def test_nested_subfigures_mixed_polar_and_cartesian_domain():
+    """Nested SubFigures with polar and cartesian axes compute root-figure
+    domains and keep overlay detection accurate for twinx axes."""
+    fig = plt.figure(figsize=(10, 8))
+    top, bottom = fig.subfigures(2, 1)
+    top_left, top_right = top.subfigures(1, 2)
+    ax_tl = top_left.subplots(subplot_kw={"projection": "polar"})
+    ax_tr = top_right.subplots(subplot_kw={"projection": "polar"})
+    bot_left, bot_right = bottom.subfigures(1, 2)
+    ax_bl = bot_left.subplots()
+    ax_bl_twin = ax_bl.twinx()
+    ax_br = bot_right.subplots()
+
+    ax_tl.plot([0, 1], [0, 1])
+    ax_tr.plot([0, 1], [0, 2])
+    ax_bl.plot([0, 1], [0, 1])
+    ax_bl_twin.plot([0, 1], [10, 20])
+    ax_br.plot([0, 1], [0, 2])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.polar.domain.x[1] < plotly_fig.layout.polar2.domain.x[0]
+    assert plotly_fig.layout.yaxis.domain[1] < plotly_fig.layout.polar.domain.y[0]
+    assert plotly_fig.layout.yaxis.domain[1] < plotly_fig.layout.polar2.domain.y[0]
+    # twinx in bot_left overlays xaxis/yaxis, while bot_right is separate
+    assert plotly_fig.layout.xaxis2.overlaying == "x"
+    assert plotly_fig.layout.yaxis2.overlaying == "y"
+    assert plotly_fig.layout.xaxis3.overlaying is None
+    assert plotly_fig.layout.yaxis3.overlaying is None
+    assert plotly_fig.layout.xaxis.domain[1] < plotly_fig.layout.xaxis3.domain[0]
+
+
 def _polar_axes(mixed):
     """Return a figure and its polar axes, after a cartesian line plot if mixed."""
     if mixed:
