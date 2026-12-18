@@ -2032,3 +2032,101 @@ def test_pcolormesh_hover_date_axis_shows_dates():
         "x: 2024-01-01 12:00:00<br>y: 0.5<br>z: 1",
         "x: 2024-01-02 12:00:00<br>y: 0.5<br>z: 2",
     ]
+
+
+@pytest.mark.parametrize("method", ["pcolormesh", "pcolor"])
+def test_mesh_hover_rgb_shows_color_channels(method):
+    """pcolormesh and pcolor with RGB arrays show cell color channels."""
+    rgb = np.array(
+        [
+            [[1.0, 0.25, 0.0], [0.0, 1.0, 0.0]],
+            [[0.0, 0.0, 1.0], [1.0, 1.0, 0.0]],
+        ]
+    )
+    fig, ax = plt.subplots()
+    getattr(ax, method)(rgb)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert [trace.text for trace in plotly_fig.data] == [
+        "x: 0.5<br>y: 0.5<br>color: [1, 0.25, 0]",
+        "x: 1.5<br>y: 0.5<br>color: [0, 1, 0]",
+        "x: 0.5<br>y: 1.5<br>color: [0, 0, 1]",
+        "x: 1.5<br>y: 1.5<br>color: [1, 1, 0]",
+    ]
+    assert all(trace.hoverinfo == "text" for trace in plotly_fig.data)
+
+
+@pytest.mark.parametrize("method", ["pcolormesh", "pcolor"])
+def test_mesh_hover_rgba_and_uint8_rgb(method):
+    """pcolormesh and pcolor format both float RGBA and uint8 RGB arrays properly."""
+    rgba = np.array([[[1.0, 0.5, 0.0, 0.25], [0.0, 0.0, 1.0, 0.75]]])
+    fig, ax = plt.subplots()
+    getattr(ax, method)(rgba)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert [trace.text for trace in plotly_fig.data] == [
+        "x: 0.5<br>y: 0.5<br>color: [1, 0.5, 0, 0.25]",
+        "x: 1.5<br>y: 0.5<br>color: [0, 0, 1, 0.75]",
+    ]
+
+    rgb_u8 = np.array([[[255, 64, 0], [0, 128, 255]]], dtype=np.uint8)
+    fig, ax = plt.subplots()
+    getattr(ax, method)(rgb_u8)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert [trace.text for trace in plotly_fig.data] == [
+        "x: 0.5<br>y: 0.5<br>color: [255, 64, 0]",
+        "x: 1.5<br>y: 0.5<br>color: [0, 128, 255]",
+    ]
+
+
+def test_pcolormesh_hover_masked_rgb_shows_nan():
+    """pcolormesh hover text shows NaN as the color of masked RGB cells."""
+    rgb = np.ma.masked_array(
+        [
+            [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+            [[0.0, 0.0, 1.0], [1.0, 1.0, 0.0]],
+        ],
+        mask=[
+            [[False, False, False], [False, True, False]],
+            [[False, False, False], [False, False, False]],
+        ],
+    )
+    fig, ax = plt.subplots()
+    ax.pcolormesh(rgb)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert [trace.text for trace in plotly_fig.data] == [
+        "x: 0.5<br>y: 0.5<br>color: [1, 0, 0]",
+        "x: 1.5<br>y: 0.5<br>color: NaN",
+        "x: 0.5<br>y: 1.5<br>color: [0, 0, 1]",
+        "x: 1.5<br>y: 1.5<br>color: [1, 1, 0]",
+    ]
+
+
+def test_pcolor_hover_masked_rgb_skips_masked_cells():
+    """pcolor hover text pairs each drawn RGB cell with its own color."""
+    rgb = np.ma.masked_array(
+        [
+            [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+            [[0.0, 0.0, 1.0], [1.0, 1.0, 0.0]],
+        ],
+        mask=[
+            [[False, False, False], [True, True, True]],
+            [[False, False, False], [False, False, False]],
+        ],
+    )
+    fig, ax = plt.subplots()
+    ax.pcolor(rgb)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert [trace.text for trace in plotly_fig.data] == [
+        "x: 0.5<br>y: 0.5<br>color: [1, 0, 0]",
+        "x: 0.5<br>y: 1.5<br>color: [0, 0, 1]",
+        "x: 1.5<br>y: 1.5<br>color: [1, 1, 0]",
+    ]

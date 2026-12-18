@@ -1110,15 +1110,21 @@ class PlotlyRenderer(Renderer):
         z_array = (
             mplobj.get_array() if is_mesh and hasattr(mplobj, "get_array") else None
         )
+        is_rgb = False
         flat_z = None
         if z_array is not None:
             z_array = np.ma.asarray(z_array)
+            is_rgb = z_array.ndim == 3 and z_array.shape[-1] in (3, 4)
             if hasattr(mplobj, "_get_unmasked_polys"):
                 # PolyQuadMesh paths hold only the unmasked cells, in row order
                 unmasked = mplobj._get_unmasked_polys()
-                if z_array.size == unmasked.size:
+                if is_rgb and z_array.shape[:2] == unmasked.shape:
+                    z_array = z_array[unmasked]
+                elif not is_rgb and z_array.size == unmasked.size:
                     z_array = z_array.reshape(unmasked.shape)[unmasked]
-            flat_z = z_array.ravel()
+            flat_z = (
+                z_array.reshape(-1, z_array.shape[-1]) if is_rgb else z_array.ravel()
+            )
 
         for i, (verts, codes) in enumerate(props["paths"]):
             facecolor = _per_path(facecolors, i, "rgba(0,0,0,0)")
@@ -1152,14 +1158,22 @@ class PlotlyRenderer(Renderer):
                 else:
                     xc, yc = 0.0, 0.0
                 zc_raw = flat_z[i]
-                if np.ma.is_masked(zc_raw) or np.isnan(zc_raw):
-                    zc_str = "NaN"
-                else:
-                    zc_str = f"{float(zc_raw):g}"
                 xc_str = f"{xc:g}"
                 if self.x_is_mpl_date:
                     xc_str = str(self._convert_x_dates([xc])[0])
-                trace_text = f"x: {xc_str}<br>y: {yc:g}<br>z: {zc_str}"
+                if is_rgb:
+                    if np.ma.is_masked(zc_raw) or np.any(np.isnan(zc_raw)):
+                        color_str = "NaN"
+                    else:
+                        channels = ", ".join(f"{float(c):g}" for c in zc_raw)
+                        color_str = f"[{channels}]"
+                    trace_text = f"x: {xc_str}<br>y: {yc:g}<br>color: {color_str}"
+                else:
+                    if np.ma.is_masked(zc_raw) or np.isnan(zc_raw):
+                        zc_str = "NaN"
+                    else:
+                        zc_str = f"{float(zc_raw):g}"
+                    trace_text = f"x: {xc_str}<br>y: {yc:g}<br>z: {zc_str}"
             self._add_filled_trace(
                 verts,
                 codes,
