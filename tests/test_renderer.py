@@ -691,6 +691,59 @@ def test_outside_data_text_on_date_yaxis_uses_paper_ref():
         ("log", "log"),
     ],
 )
+def test_data_text_on_log_axes_uses_log10_coordinates(xscale, yscale):
+    """Data-coordinate annotations on log axes export log10 coordinates as
+    required by Plotly layout annotations."""
+    fig, ax = plt.subplots()
+    ax.plot([1, 10, 100], [1, 10, 100])
+    ax.set_xscale(xscale)
+    ax.set_yscale(yscale)
+    ax.text(10, 10, "center")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    (annotation,) = plotly_fig.layout.annotations
+    assert annotation.text == "center"
+    assert annotation.xref == "x"
+    assert annotation.yref == "y"
+    assert annotation.x == pytest.approx(1.0 if xscale == "log" else 10.0)
+    assert annotation.y == pytest.approx(1.0 if yscale == "log" else 10.0)
+
+
+def test_contour_clabel_on_log_axes_uses_log10_coordinates():
+    """Contour labels (clabel) on log-scale axes land inside the log10 axis
+    ranges rather than using linear data coordinates."""
+    lx = np.geomspace(1, 100, 20)
+    LX, LY = np.meshgrid(lx, lx)
+    ZL = np.sin(3 * np.log10(LX)) * np.cos(3 * np.log10(LY))
+    fig, ax = plt.subplots()
+    ax.contourf(LX, LY, ZL, levels=5)
+    cs = ax.contour(LX, LY, ZL, levels=5, colors="k")
+    ax.clabel(cs)
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    annotations = plotly_fig.layout.annotations
+    assert len(annotations) > 0
+    x0, x1 = plotly_fig.layout.xaxis.range
+    y0, y1 = plotly_fig.layout.yaxis.range
+    for a in annotations:
+        assert a.xref == "x"
+        assert a.yref == "y"
+        assert x0 < a.x < x1
+        assert y0 < a.y < y1
+
+
+@pytest.mark.parametrize(
+    "xscale, yscale",
+    [
+        ("log", "linear"),
+        ("linear", "log"),
+        ("log", "log"),
+    ],
+)
 def test_contourf_bands_log_scale(xscale, yscale):
     """Contourf bands on log-scale axes render as filled traces in data units,
     with None separating disjoint subpaths."""

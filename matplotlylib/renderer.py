@@ -1564,13 +1564,19 @@ class PlotlyRenderer(Renderer):
             else:
                 self.msg += "        Text object is linked to 'data' coordinates\n"
                 x, y = props["position"]
+                xaxis = self.plotly_fig["layout"]["xaxis{0}".format(self.axis_ct)]
+                yaxis = self.plotly_fig["layout"]["yaxis{0}".format(self.axis_ct)]
                 xlim = self.current_mpl_ax.get_xlim()
                 ylim = self.current_mpl_ax.get_ylim()
                 if min(xlim) < x < max(xlim) and min(ylim) < y < max(ylim):
                     if self.x_is_mpl_date:
                         x = self._convert_x_dates([x])[0]
+                    elif xaxis["type"] == "log" and x > 0:
+                        x = math.log10(x)
                     if self.y_is_mpl_date:
                         y = self._convert_y_dates([y])[0]
+                    elif yaxis["type"] == "log" and y > 0:
+                        y = math.log10(y)
                     xref = "x{0}".format(self.axis_ct)
                     yref = "y{0}".format(self.axis_ct)
                 else:
