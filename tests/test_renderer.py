@@ -2408,3 +2408,59 @@ def test_hidden_quiverkey_is_skipped():
 
     assert plotly_fig.layout.shapes == ()
     assert plotly_fig.layout.annotations == ()
+
+
+@pytest.mark.parametrize(
+    "linestyle, expected_dash",
+    [
+        ("-", "solid"),
+        ("--", "7.4px,3.2px"),
+        (":", "2px,3.3px"),
+        ("-.", "12.8px,3.2px,2px,3.2px"),
+    ],
+)
+def test_quiver_outline_arrows_export_dash_style(linestyle, expected_dash):
+    """Outline-only quiver arrows forward their matplotlib linestyle as
+    marker.line.dash."""
+    fig, ax = plt.subplots()
+    ax.quiver(
+        [0, 1],
+        [0, 1],
+        [1, 1],
+        [1, 0],
+        facecolor="none",
+        edgecolor="crimson",
+        linewidth=2,
+        linestyle=linestyle,
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    trace = _quiver_traces(plotly_fig)[0]
+    assert trace.marker.line.dash == expected_dash
+
+
+def test_quiver_per_arrow_dash_styles_and_filled_stays_solid():
+    """Per-arrow linestyles on outline-only arrows split into separate traces,
+    while filled arrows keep solid dash."""
+    fig, ax = plt.subplots()
+    ax.quiver(
+        [0, 1],
+        [0, 0],
+        [1, 1],
+        [0, 0],
+        facecolor="none",
+        edgecolor="red",
+        linewidth=2,
+        linestyle=["-", "--"],
+    )
+    ax.quiver([0, 1], [1, 1], [1, 1], [0, 0], color="blue", linestyle="--")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    traces = _quiver_traces(plotly_fig)
+    assert [(t.marker.color, t.marker.line.dash) for t in traces] == [
+        ("rgba(255,0,0,1.0)", "solid"),
+        ("rgba(255,0,0,1.0)", "7.4px,3.2px"),
+        ("rgba(0,0,255,1.0)", "solid"),
+    ]

@@ -1135,10 +1135,11 @@ class PlotlyRenderer(Renderer):
         edgecolors = mpltools.convert_rgba_array(props["styles"]["edgecolor"])
         edge_rgba = np.asarray(props["styles"]["edgecolor"], dtype=float).reshape(-1, 4)
         linewidths = np.atleast_1d(props["styles"]["linewidth"])
+        linestyles = props["styles"].get("linestyle")
         axis_ref = str(self.axis_ct)
         log_x = self.plotly_fig["layout"]["xaxis" + axis_ref]["type"] == "log"
         log_y = self.plotly_fig["layout"]["yaxis" + axis_ref]["type"] == "log"
-        arrows = {}  # arrow color -> (tails, tips) in data coordinates
+        arrows = {}  # (arrow color, dash) -> (tails, tips) in data coordinates
         shaft_width = 0.0
         head_width = 0.0
         for i, (pivot, path) in enumerate(zip(props["offsets"], props["paths"])):
@@ -1149,18 +1150,20 @@ class PlotlyRenderer(Renderer):
             # color for arrows drawn only as outlines; skip invisible arrows
             if _per_path(face_rgba, i, (0, 0, 0, 0))[3] > 0:
                 color = _per_path(facecolors, i, "rgba(0,0,0,0)")
+                dash = "solid"
             elif (
                 _per_path(linewidths, i, 0) > 0
                 and _per_path(edge_rgba, i, (0, 0, 0, 0))[3] > 0
             ):
                 color = _per_path(edgecolors, i, "rgba(0,0,0,0)")
+                dash = _convert_collection_dash(_per_path(linestyles, i, None))
             else:
                 continue
             pivot_px = np.asarray(pivot_trans.transform(pivot), dtype=float)
             # the tail is the midpoint of the tail cap, the tip is vertex 3
             tail_vertex = (verts[0] + verts[6]) / 2
             tip_vertex = verts[3]
-            tails, tips = arrows.setdefault(color, ([], []))
+            tails, tips = arrows.setdefault((color, dash), ([], []))
             tails.append(to_data.transform(pivot_px + tail_vertex))
             tips.append(to_data.transform(pivot_px + tip_vertex))
             arrow_vector = tip_vertex - tail_vertex
@@ -1186,7 +1189,7 @@ class PlotlyRenderer(Renderer):
         )
         is_pandas_date = type(x_formatter).__name__ == "TimeSeries_DateFormatter"
         label, showlegend = _legend_label(props["mplobj"].get_label())
-        for j, (color, (tails, tips)) in enumerate(arrows.items()):
+        for j, ((color, dash), (tails, tips)) in enumerate(arrows.items()):
             tails = np.array(tails)
             tips = np.array(tips)
             if log_x:
@@ -1229,7 +1232,7 @@ class PlotlyRenderer(Renderer):
                     marker=go.quiver.Marker(
                         color=color,
                         arrowsize=arrowsize,
-                        line=go.quiver.marker.Line(width=line_width),
+                        line=go.quiver.marker.Line(width=line_width, dash=dash),
                     ),
                     xaxis="x{0}".format(axis_ref),
                     yaxis="y{0}".format(axis_ref),
