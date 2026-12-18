@@ -1949,6 +1949,46 @@ def test_polar_tick_params_hidden_tick_labels():
     assert p3.radialaxis.showticklabels is False
 
 
+def test_polar_partially_hidden_tick_labels_stay_aligned():
+    """Hiding individual polar tick labels via set_visible(False) keeps
+    ticktext aligned 1:1 with tickvals instead of shifting labels."""
+    fig, (ax1, ax2, ax3) = plt.subplots(
+        1, 3, subplot_kw={"projection": "polar"}, figsize=(12, 4)
+    )
+    for ax in (ax1, ax2, ax3):
+        ax.plot([0, np.pi], [0.5, 1.0])
+
+    ax1.set_xticks(np.radians([0, 90, 180, 270]))
+    ax1.set_xticklabels(["E", "N", "W", "S"])
+    ax2.set_rticks([0.2, 0.4, 0.6, 0.8])
+    ax3.set_xticks(np.radians([0, 90, 180, 270]))
+    ax3.set_xticklabels(["E", "N", "W", "S"])
+    ax3.tick_params(axis="x", labeltop=True, labelbottom=False)
+
+    fig.canvas.draw()
+    for label in ax1.xaxis.get_majorticklabels()[:2]:
+        label.set_visible(False)
+    ax2.yaxis.get_majorticklabels()[0].set_visible(False)
+    ax3.xaxis.get_major_ticks()[1].set_visible(False)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    p1 = plotly_fig.layout.polar
+    assert list(p1.angularaxis.tickvals) == pytest.approx([0.0, 90.0, 180.0, 270.0])
+    assert list(p1.angularaxis.ticktext) == ["", "", "W", "S"]
+    assert p1.angularaxis.showticklabels is not False
+
+    p2 = plotly_fig.layout.polar2
+    assert list(p2.radialaxis.tickvals) == pytest.approx([0.2, 0.4, 0.6, 0.8])
+    assert list(p2.radialaxis.ticktext) == ["", "0.4", "0.6", "0.8"]
+    assert p2.radialaxis.showticklabels is not False
+
+    p3 = plotly_fig.layout.polar3
+    assert list(p3.angularaxis.tickvals) == pytest.approx([0.0, 90.0, 180.0, 270.0])
+    assert list(p3.angularaxis.ticktext) == ["E", "", "W", "S"]
+    assert p3.angularaxis.showticklabels is not False
+
+
 def test_out_of_figure_and_degenerate_polar_add_axes():
     """Polar add_axes extending outside [0, 1] or with zero size convert
     without negative margin or NaN domain ValueErrors."""

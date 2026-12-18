@@ -158,6 +158,17 @@ def _convert_collection_dash(linestyle):
     return ",".join("{0:g}px".format(d) for d in dashes)
 
 
+def _polar_tick_label(tick):
+    """Return the visible label text for a matplotlib polar major tick, or ''."""
+    if not tick.get_visible():
+        return ""
+    if tick.label1.get_visible():
+        return tick.label1.get_text()
+    if tick.label2.get_visible():
+        return tick.label2.get_text()
+    return ""
+
+
 class PlotlyRenderer(Renderer):
     """A renderer class inheriting from base for rendering mpl plots in plotly.
 
@@ -274,11 +285,13 @@ class PlotlyRenderer(Renderer):
         radial_visible = axison and (
             axes[1].get("visible", True) if len(axes) > 1 else True
         )
-        angular_ticktext = [t.get_text() for t in ax.xaxis.get_majorticklabels()]
+        angular_ticks = ax.xaxis.get_major_ticks()
+        angular_tickvals = [float(np.degrees(t.get_loc())) for t in angular_ticks]
+        angular_ticktext = [_polar_tick_label(t) for t in angular_ticks]
         angularaxis = dict(
             rotation=rotation,
             direction=("counterclockwise" if theta_direction >= 0 else "clockwise"),
-            tickvals=[float(t) for t in np.degrees(ax.xaxis.get_majorticklocs())],
+            tickvals=angular_tickvals,
             ticktext=angular_ticktext,
             showgrid=angular_visible and angular_grid.get("gridOn", True),
             gridcolor=_export_color(angular_grid.get("color", "#B0B0B0")),
@@ -294,16 +307,17 @@ class PlotlyRenderer(Renderer):
                 angularaxis["visible"] = False
         elif not any(angular_ticktext):
             angularaxis["showticklabels"] = False
+        radial_ticks = ax.yaxis.get_major_ticks()
+        radial_tickvals = [float(t.get_loc()) for t in radial_ticks]
         radial_ticktext = [
-            mpltools.convert_mathtext_label(t.get_text())
-            for t in ax.yaxis.get_majorticklabels()
+            mpltools.convert_mathtext_label(_polar_tick_label(t)) for t in radial_ticks
         ]
         radialaxis = dict(
             type="log" if log_radius else None,
             range=[
                 float(np.log10(v)) if log_radius else float(v) for v in (rmin, rmax)
             ],
-            tickvals=[float(t) for t in ax.yaxis.get_majorticklocs()],
+            tickvals=radial_tickvals,
             ticktext=radial_ticktext,
             showgrid=radial_visible and radial_grid.get("gridOn", True),
             gridcolor=_export_color(radial_grid.get("color", "#B0B0B0")),
