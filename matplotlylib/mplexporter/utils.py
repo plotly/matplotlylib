@@ -296,19 +296,38 @@ def get_figure_properties(fig):
     }
 
 
+def _is_axes_visible(ax):
+    """Return True if `ax` and all of its containing (Sub)Figures are visible."""
+    if not ax.get_visible():
+        return False
+    fig = ax.figure
+    seen = set()
+    while fig is not None and fig not in seen:
+        seen.add(fig)
+        if not fig.get_visible():
+            return False
+        try:
+            parent = fig.get_figure(root=False)
+        except (AttributeError, TypeError):
+            parent = getattr(fig, "_parent", None)
+        fig = parent
+    return True
+
+
 def iter_axes(fig, visible_only=False):
     """Yield all `Axes` in `fig`, including nested child axes such as `inset_axes`.
 
     Non-`Axes` entries in `child_axes` (such as `SecondaryAxis`, which inherits
     from `_AxesBase` rather than `Axes`) are skipped. When `visible_only` is
-    True, hidden axes and their child axes are skipped.
+    True, hidden axes (including axes inside hidden `SubFigure`s) and their
+    child axes are skipped.
     """
     seen = set()
 
     def _walk(ax):
         if ax in seen:
             return
-        if visible_only and not ax.get_visible():
+        if visible_only and not _is_axes_visible(ax):
             return
         seen.add(ax)
         yield ax

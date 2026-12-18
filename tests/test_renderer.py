@@ -1834,6 +1834,39 @@ def test_hidden_polar_subplot_is_skipped_and_preserves_grid():
     assert plotly_fig.layout.polar3.domain.y[1] < plotly_fig.layout.polar.domain.y[0]
 
 
+def test_hidden_subfigure_skips_axes_and_nested_subfigures():
+    """Hiding a SubFigure with set_visible(False) omits its axes (including
+    nested SubFigures and inset axes) while visible subfigures keep their
+    figure positions."""
+    fig = plt.figure(figsize=(10, 4))
+    sf_left, sf_right = fig.subfigures(1, 2)
+    ax_left = sf_left.subplots(subplot_kw={"projection": "polar"})
+    ax_left.plot([0, np.pi], [0.5, 1.0])
+    ax_left.set_title("Visible")
+
+    sf_nested_top, sf_nested_bot = sf_right.subfigures(2, 1)
+    ax_hidden_top = sf_nested_top.subplots(subplot_kw={"projection": "polar"})
+    ax_hidden_top.plot([0, np.pi], [0.5, 1.0])
+    ax_hidden_top.set_title("Hidden Top")
+    hidden_inset = ax_hidden_top.inset_axes([0.5, 0.5, 0.4, 0.4], projection="polar")
+    hidden_inset.plot([0, 1], [0.5, 1.0])
+    ax_hidden_bot = sf_nested_bot.subplots()
+    ax_hidden_bot.plot([0, 1], [0, 1])
+    ax_hidden_bot.set_title("Hidden Bottom")
+
+    sf_right.set_visible(False)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    layout_json = plotly_fig.layout.to_plotly_json()
+    assert [k for k in layout_json if k.startswith("polar")] == ["polar"]
+    assert [k for k in layout_json if k.startswith("xaxis")] == []
+    assert len(plotly_fig.data) == 1
+    assert [a.text for a in plotly_fig.layout.annotations] == ["Visible"]
+    # Visible left polar subplot remains in the left half of the figure
+    assert plotly_fig.layout.polar.domain.x[1] < 0.5
+
+
 def test_polar_axis_off_frame_off_patch_hidden_and_axis_visibility():
     """Polar subplots respect axis('off'), set_frame_on(False),
     patch.set_visible(False), and individual xaxis/yaxis visibility."""
