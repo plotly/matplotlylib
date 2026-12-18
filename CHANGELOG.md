@@ -9,7 +9,9 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 - Add support for converting matplotlib polar plots to plotly polar subplots in `mpl_to_plotly`, including lines, scatter plots, and filled polygons, theta direction, rotation, and limits, log radial scales, radial origins, and background, grid, and frame colors [[#4](https://github.com/plotly/matplotlylib/pull/4)]
 
 ### Fixed
-- Fix `mpl_to_plotly` placing every matplotlib polar subplot over the whole plotting area by setting each plotly polar subplot's `domain` from the matplotlib axes position, so polar subplots in grids, gridspecs, `add_axes` layouts and mixed polar and cartesian figures keep their matplotlib positions and sizes
+- Fix subplot bounds and overlay detection (`twinx`/`twiny`) for axes inside `SubFigure`s (including nested subfigures), export child `inset_axes` (including polar insets, while skipping `SecondaryAxis`), and clamp out-of-figure or degenerate axes bounds, domains, and margins in `mpl_to_plotly`
+- Fix visibility handling in `mpl_to_plotly` so hidden axes and axes inside hidden `SubFigure`s are skipped while remaining subplots keep their positions, and polar subplots respect `axis("off")`, `set_frame_on(False)`, `patch.set_visible(False)`, `xaxis`/`yaxis` visibility, and hidden tick labels (such as via `tick_params`)
+- Fix double-transformed subplot titles and offset-transformed text annotations in `mpl_to_plotly`, anchoring subplot titles with `yshift` so they stay visible when figures are resized
 
 ## [0.2.0] - 2026-12-04
 
