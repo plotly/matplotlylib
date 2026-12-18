@@ -1917,6 +1917,38 @@ def test_polar_axis_off_frame_off_patch_hidden_and_axis_visibility():
     assert p_noy.radialaxis.visible is False
 
 
+def test_polar_tick_params_hidden_tick_labels():
+    """Polar subplots hiding tick labels via tick_params or empty tick labels
+    set showticklabels=False while keeping gridlines."""
+    fig, (ax1, ax2, ax3) = plt.subplots(
+        1, 3, subplot_kw={"projection": "polar"}, figsize=(12, 4)
+    )
+    for ax in (ax1, ax2, ax3):
+        ax.plot([0, np.pi], [0.5, 1.0])
+
+    ax1.tick_params(labelbottom=False, labelleft=False)
+    ax2.tick_params(axis="x", labelbottom=False)
+    ax3.tick_params(axis="y", labelleft=False)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    p1 = plotly_fig.layout.polar
+    assert p1.angularaxis.showticklabels is False
+    assert p1.radialaxis.showticklabels is False
+    assert p1.angularaxis.showgrid is True
+    assert p1.radialaxis.showgrid is True
+
+    p2 = plotly_fig.layout.polar2
+    assert p2.angularaxis.showticklabels is False
+    assert p2.radialaxis.showticklabels is not False
+    assert len(p2.radialaxis.ticktext) > 0
+
+    p3 = plotly_fig.layout.polar3
+    assert p3.angularaxis.showticklabels is not False
+    assert len(p3.angularaxis.ticktext) > 0
+    assert p3.radialaxis.showticklabels is False
+
+
 def test_out_of_figure_and_degenerate_polar_add_axes():
     """Polar add_axes extending outside [0, 1] or with zero size convert
     without negative margin or NaN domain ValueErrors."""

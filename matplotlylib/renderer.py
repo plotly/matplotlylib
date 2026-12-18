@@ -274,11 +274,12 @@ class PlotlyRenderer(Renderer):
         radial_visible = axison and (
             axes[1].get("visible", True) if len(axes) > 1 else True
         )
+        angular_ticktext = [t.get_text() for t in ax.xaxis.get_majorticklabels()]
         angularaxis = dict(
             rotation=rotation,
             direction=("counterclockwise" if theta_direction >= 0 else "clockwise"),
             tickvals=[float(t) for t in np.degrees(ax.xaxis.get_majorticklocs())],
-            ticktext=[t.get_text() for t in ax.xaxis.get_majorticklabels()],
+            ticktext=angular_ticktext,
             showgrid=angular_visible and angular_grid.get("gridOn", True),
             gridcolor=_export_color(angular_grid.get("color", "#B0B0B0")),
             showline=show_frame,
@@ -291,22 +292,27 @@ class PlotlyRenderer(Renderer):
                 angularaxis["ticks"] = ""
             else:
                 angularaxis["visible"] = False
+        elif not any(angular_ticktext):
+            angularaxis["showticklabels"] = False
+        radial_ticktext = [
+            mpltools.convert_mathtext_label(t.get_text())
+            for t in ax.yaxis.get_majorticklabels()
+        ]
         radialaxis = dict(
             type="log" if log_radius else None,
             range=[
                 float(np.log10(v)) if log_radius else float(v) for v in (rmin, rmax)
             ],
             tickvals=[float(t) for t in ax.yaxis.get_majorticklocs()],
-            ticktext=[
-                mpltools.convert_mathtext_label(t.get_text())
-                for t in ax.yaxis.get_majorticklabels()
-            ],
+            ticktext=radial_ticktext,
             showgrid=radial_visible and radial_grid.get("gridOn", True),
             gridcolor=_export_color(radial_grid.get("color", "#B0B0B0")),
             showline=False,
         )
         if not radial_visible:
             radialaxis["visible"] = False
+        elif not any(radial_ticktext):
+            radialaxis["showticklabels"] = False
         self.plotly_fig["layout"][self.current_polar_subplot] = go.layout.Polar(
             domain=domain,
             sector=sector,
