@@ -420,6 +420,9 @@ class PlotlyRenderer(Renderer):
                         ),
                     ),
                 )
+            else:
+                # plotly.js defaults unset 3D scene axis titles to "x", "y", "z"
+                d["title"] = dict(text="")
             if tick_color:
                 d["tickfont"] = dict(color=tick_color)
             d["backgroundcolor"] = pane_color

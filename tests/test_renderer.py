@@ -2161,6 +2161,29 @@ def test_plot3d_axis_title_fonts():
     ]
 
 
+def test_plot3d_unlabeled_axes_have_empty_titles():
+    """3D axes without matplotlib labels export empty title strings so
+    plotly.js does not show its default 'x', 'y', 'z' labels."""
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.plot([0, 1], [0, 1], [0, 1])
+
+    scene = mpl_to_plotly(fig).layout.scene
+    assert scene.xaxis.title.text == ""
+    assert scene.yaxis.title.text == ""
+    assert scene.zaxis.title.text == ""
+
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.plot([0, 1], [0, 1], [0, 1])
+    ax.set_xlabel("Time")
+
+    scene = mpl_to_plotly(fig).layout.scene
+    assert scene.xaxis.title.text == "Time"
+    assert scene.yaxis.title.text == ""
+    assert scene.zaxis.title.text == ""
+
+
 def test_plot3d_shorthand_axis_colors():
     """3D axis line and tick label colors given as matplotlib shorthand
     color strings export as hex colors."""
