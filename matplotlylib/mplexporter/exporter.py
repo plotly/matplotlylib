@@ -115,7 +115,7 @@ class Exporter(object):
     def crawl_fig(self, fig):
         """Crawl the figure and process all axes"""
         with self.renderer.draw_figure(fig=fig, props=utils.get_figure_properties(fig)):
-            for ax in fig.axes:
+            for ax in utils.iter_axes(fig):
                 self.crawl_ax(ax)
 
     def crawl_ax(self, ax):

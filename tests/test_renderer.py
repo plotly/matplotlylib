@@ -1737,6 +1737,76 @@ def test_nested_subfigures_mixed_polar_and_cartesian_domain():
     assert plotly_fig.layout.xaxis.domain[1] < plotly_fig.layout.xaxis3.domain[0]
 
 
+def test_polar_inset_axes_converts_with_domain():
+    """Polar inset axes created with ax.inset_axes convert as polar subplots
+    with domains inside their parent axes (and when placed outside parent
+    bounds, expand the overall figure bounds)."""
+    fig, ax = plt.subplots(figsize=(6, 6))
+    ax.plot([0, 1], [0, 1])
+    ax.set_title("Main")
+    axins = ax.inset_axes([0.55, 0.55, 0.4, 0.4], projection="polar")
+    axins.plot([0, np.pi], [0.5, 1.0])
+    axins.set_title("Inset")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert [t.type for t in plotly_fig.data] == ["scatter", "scatterpolar"]
+    assert plotly_fig.data[1].subplot == "polar"
+    assert list(plotly_fig.layout.xaxis.domain) == pytest.approx([0.0, 1.0])
+    assert list(plotly_fig.layout.yaxis.domain) == pytest.approx([0.0, 1.0])
+    polar_dom = plotly_fig.layout.polar.domain
+    assert 0.5 < polar_dom.x[0] < polar_dom.x[1] < 1.0
+    assert 0.5 < polar_dom.y[0] < polar_dom.y[1] < 1.0
+    assert {a.text for a in plotly_fig.layout.annotations} == {"Main", "Inset"}
+
+    # Inset axes extending outside parent axes bounds
+    fig_out, ax_out = plt.subplots(figsize=(8, 4))
+    fig_out.subplots_adjust(right=0.6)
+    ax_out.plot([0, 1], [0, 1])
+    axins_out = ax_out.inset_axes([1.08, 0.1, 0.45, 0.8], projection="polar")
+    axins_out.plot([0, np.pi], [0.5, 1.0])
+
+    plotly_fig_out = mpl_to_plotly(fig_out)
+
+    assert (
+        plotly_fig_out.layout.xaxis.domain[1] < plotly_fig_out.layout.polar.domain.x[0]
+    )
+
+
+def test_nested_inset_axes_and_secondary_axis_skipped():
+    """Nested inset axes (including inside SubFigures) are crawled, while
+    SecondaryAxis child axes are skipped."""
+    fig = plt.figure(figsize=(10, 4))
+    sf1, sf2 = fig.subfigures(1, 2)
+    ax1 = sf1.subplots()
+    ax2 = sf2.subplots()
+    ax1.plot([0, 1], [0, 1])
+    ax1.secondary_xaxis("top", functions=(lambda x: x * 2, lambda x: x / 2))
+    ax2.plot([0, 1], [0, 1])
+    ins1 = ax2.inset_axes([0.35, 0.35, 0.6, 0.6])
+    ins1.plot([0, 1], [1, 0])
+    ins2 = ins1.inset_axes([0.4, 0.4, 0.5, 0.5], projection="polar")
+    ins2.plot([0, np.pi], [0.5, 1.0])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    layout_json = plotly_fig.layout.to_plotly_json()
+    assert sorted(k for k in layout_json if k.startswith("xaxis")) == [
+        "xaxis",
+        "xaxis2",
+        "xaxis3",
+    ]
+    assert [t.type for t in plotly_fig.data] == [
+        "scatter",
+        "scatter",
+        "scatter",
+        "scatterpolar",
+    ]
+    assert plotly_fig.layout.xaxis2.domain[0] < plotly_fig.layout.xaxis3.domain[0]
+    assert plotly_fig.layout.xaxis3.domain[0] < plotly_fig.layout.polar.domain.x[0]
+    assert plotly_fig.layout.polar.domain.x[1] < plotly_fig.layout.xaxis3.domain[1]
+
+
 def _polar_axes(mixed):
     """Return a figure and its polar axes, after a cartesian line plot if mixed."""
     if mixed:

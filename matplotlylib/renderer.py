@@ -16,7 +16,7 @@ from matplotlib import transforms
 import numpy as np
 import plotly.graph_objs as go
 from matplotlylib.mplexporter import Renderer
-from matplotlylib.mplexporter.utils import get_axes_figure_bounds
+from matplotlylib.mplexporter.utils import get_axes_figure_bounds, iter_axes
 from matplotlylib import mpltools
 from matplotlylib.mpltools import _export_color
 
@@ -1455,7 +1455,7 @@ class PlotlyRenderer(Renderer):
 
         """
         self.msg += "        Attempting to draw a title\n"
-        if len(self.mpl_fig.axes) > 1:
+        if sum(1 for _ in iter_axes(self.mpl_fig)) > 1:
             self.msg += "          More than one subplot, adding title as annotation\n"
             x_px, y_px = props["mplobj"].get_transform().transform(props["position"])
             x, y = mpltools.display_to_paper(x_px, y_px, self.plotly_fig["layout"])

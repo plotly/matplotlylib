@@ -296,6 +296,27 @@ def get_figure_properties(fig):
     }
 
 
+def iter_axes(fig):
+    """Yield all `Axes` in `fig`, including nested child axes such as `inset_axes`.
+
+    Non-`Axes` entries in `child_axes` (such as `SecondaryAxis`, which inherits
+    from `_AxesBase` rather than `Axes`) are skipped.
+    """
+    seen = set()
+
+    def _walk(ax):
+        if ax in seen:
+            return
+        seen.add(ax)
+        yield ax
+        for child in getattr(ax, "child_axes", ()):
+            if isinstance(child, matplotlib.axes.Axes):
+                yield from _walk(child)
+
+    for ax in fig.axes:
+        yield from _walk(ax)
+
+
 def get_axes_figure_bounds(ax):
     """Return `(x0, y0, width, height)` of `ax` in root-figure coordinates.
 
