@@ -186,6 +186,22 @@ def _convert_hatch(hatch):
     return None
 
 
+def _make_fillpattern(hatch, hatchcolor, facecolor):
+    """Build a plotly scatter fillpattern from a matplotlib hatch and colors."""
+    shape = _convert_hatch(hatch)
+    if shape is None:
+        return None
+    fg = _export_color(hatchcolor)
+    if fg in (None, "rgba(0,0,0,0)", "rgba(0,0,0,0.0)"):
+        fg = "rgba(0,0,0,1.0)"
+    return go.scatter.Fillpattern(
+        shape=shape,
+        fgcolor=fg,
+        bgcolor=_export_color(facecolor),
+        fillmode="replace",
+    )
+
+
 class PlotlyRenderer(Renderer):
     """A renderer class inheriting from base for rendering mpl plots in plotly.
 
@@ -1167,7 +1183,7 @@ class PlotlyRenderer(Renderer):
                 y.append(None)
             x.extend(self._convert_x_dates([v[0] for v in sub]))
             y.extend(self._convert_y_dates([v[1] for v in sub]))
-        filled = facecolor != "none"
+        filled = facecolor != "none" or fillpattern is not None
         self.plotly_fig.add_trace(
             go.Scatter(
                 name=name,
@@ -1234,18 +1250,11 @@ class PlotlyRenderer(Renderer):
                     )
                 )
                 continue
-            shape = _convert_hatch(_per_path(hatches, i, None))
-            fillpattern = None
-            if shape is not None:
-                hatchcolor = _per_path(hatchcolors, i, "rgba(0,0,0,1.0)")
-                if hatchcolor == "rgba(0,0,0,0)":
-                    hatchcolor = "rgba(0,0,0,1.0)"
-                fillpattern = go.scatter.Fillpattern(
-                    shape=shape,
-                    fgcolor=_export_color(hatchcolor),
-                    bgcolor=_export_color(facecolor),
-                    fillmode="replace",
-                )
+            fillpattern = _make_fillpattern(
+                _per_path(hatches, i, None),
+                _per_path(hatchcolors, i, "rgba(0,0,0,1.0)"),
+                facecolor,
+            )
             self._add_filled_trace(
                 verts,
                 codes,
@@ -1301,6 +1310,14 @@ class PlotlyRenderer(Renderer):
         ):
             self.msg += "    Drawing a filled patch\n"
             self._draw_filled_patch(props)
+        elif (
+            isinstance(props["mplobj"], mpatches.Patch)
+            and props["coordinates"] == "axes"
+            and not self._processing_legend
+            and not self.current_is_polar
+        ):
+            self.msg += "    Drawing an axes-coordinate patch\n"
+            self._draw_axes_patch(props)
         else:
             self.msg += "    This path isn't a bar, not drawing\n"
             warnings.warn(
@@ -1417,6 +1434,9 @@ class PlotlyRenderer(Renderer):
             return
         style = props["style"]
         label, showlegend = _legend_label(props["mplobj"].get_label())
+        fillpattern = _make_fillpattern(
+            style.get("hatch"), style.get("hatchcolor"), style["facecolor"]
+        )
         self._add_filled_trace(
             props["data"],
             props["pathcodes"],
@@ -1426,7 +1446,41 @@ class PlotlyRenderer(Renderer):
             dash=mpltools.convert_dash(style["dasharray"]),
             name=label,
             showlegend=showlegend,
+            fillpattern=fillpattern,
         )
+
+    def _draw_axes_patch(self, props):
+        """Draw a visible matplotlib patch in axes coordinates (such as a
+        colorbar extend endcap) as a layout path shape."""
+        if not props["mplobj"].get_visible():
+            self.msg += "    Patch is hidden, not drawing\n"
+            return
+        style = props["style"]
+        subpaths = _close_subpaths(props["data"], props["pathcodes"])
+        if not subpaths:
+            return
+        path_parts = []
+        for sub in subpaths:
+            coords = " L ".join("{0:g},{1:g}".format(v[0], v[1]) for v in sub)
+            path_parts.append("M " + coords + " Z")
+        axis_suffix = str(self.axis_ct) if self.axis_ct > 1 else ""
+        x_domain = "x{0} domain".format(axis_suffix)
+        y_domain = "y{0} domain".format(axis_suffix)
+        filled = style["facecolor"] != "none"
+        shape = go.layout.Shape(
+            type="path",
+            path=" ".join(path_parts),
+            xref=x_domain,
+            yref=y_domain,
+            fillcolor=_export_color(style["facecolor"]) if filled else None,
+            line=go.layout.shape.Line(
+                color=_export_color(style["edgecolor"]),
+                width=style["edgewidth"],
+                dash=mpltools.convert_dash(style["dasharray"]),
+            ),
+            layer="above",
+        )
+        self.plotly_fig["layout"]["shapes"] += (shape,)
 
     def draw_text(self, **props):
         """Create an annotation dict for a text obj.

@@ -799,6 +799,72 @@ def test_contourf_with_nonuniform_levels_colorbar():
     assert list(plotly_fig.layout.yaxis2.tickvals) == pytest.approx(levels)
 
 
+def test_hatched_contourf_colorbar_exports_fillpatterns():
+    """Colorbar swatches for hatched contourf plots export their hatch
+    patterns alongside their band colors."""
+    x = np.linspace(-2, 2, 20)
+    X, Y = np.meshgrid(x, x)
+    Z = np.sin(X) * np.cos(Y)
+    hatches = ["/", "\\", "|", "-"]
+    fig, ax = plt.subplots()
+    cs = ax.contourf(X, Y, Z, levels=4, hatches=hatches)
+    fig.colorbar(cs, ax=ax)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    cb_bands = [t for t in plotly_fig.data if t.xaxis == "x2" and t.fill == "toself"]
+    assert len(cb_bands) == len(cs.levels) - 1
+    assert [t.fillpattern.shape for t in cb_bands] == [
+        hatches[i % len(hatches)] for i in range(len(cb_bands))
+    ]
+    for t in cb_bands:
+        assert t.fillpattern.bgcolor == t.fillcolor
+        assert t.fillpattern.fgcolor == "#000000"
+
+
+def test_hatched_contourf_colors_none_colorbar_exports_patterns():
+    """Transparent hatched colorbar patches (colors='none') still export
+    their hatch fillpatterns."""
+    x = np.linspace(-2, 2, 20)
+    X, Y = np.meshgrid(x, x)
+    Z = np.sin(X) * np.cos(Y)
+    fig, ax = plt.subplots()
+    cs = ax.contourf(X, Y, Z, levels=4, colors="none", hatches=["/", "\\"])
+    fig.colorbar(cs, ax=ax)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    cb_bands = [t for t in plotly_fig.data if t.xaxis == "x2" and t.fill == "toself"]
+    assert len(cb_bands) == len(cs.levels) - 1
+    assert [t.fillpattern.shape for t in cb_bands] == ["/", "\\", "/", "\\", "/", "\\"]
+    assert all(t.fillpattern.bgcolor == "rgba(0,0,0,0)" for t in cb_bands)
+
+
+@pytest.mark.parametrize("orientation", ["vertical", "horizontal"])
+def test_contourf_extend_both_colorbar_exports_endcap_shapes(orientation):
+    """Colorbar extend='both' triangular endcaps export as path shapes in
+    colorbar axes domain coordinates with the under/over band colors."""
+    x = np.linspace(-2, 2, 20)
+    X, Y = np.meshgrid(x, x)
+    Z = np.sin(X) * np.cos(Y)
+    fig, ax = plt.subplots()
+    cs = ax.contourf(X, Y, Z, levels=[-0.6, -0.2, 0.2, 0.6], extend="both")
+    fig.colorbar(cs, ax=ax, orientation=orientation)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    shapes = plotly_fig.layout.shapes
+    assert len(shapes) == 2
+    assert all(
+        s.type == "path" and s.xref == "x2 domain" and s.yref == "y2 domain"
+        for s in shapes
+    )
+    assert "-0.05" in shapes[0].path
+    assert "1.05" in shapes[1].path
+    assert shapes[0].fillcolor == "#440154"
+    assert shapes[1].fillcolor == "#FDE724"
+
+
 def test_contourf_bands_not_in_legend():
     """Unlabeled contourf bands have showlegend=False so they do not appear
     as auto-named 'trace N' entries when a figure has a legend."""
