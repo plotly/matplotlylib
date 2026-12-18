@@ -1927,3 +1927,540 @@ def test_polar_rorigin_at_rmin_keeps_no_hole(rmin):
     plotly_fig = mpl_to_plotly(fig)
 
     assert plotly_fig.layout.polar.hole is None
+
+
+def _quiver_traces(plotly_fig):
+    return [t for t in plotly_fig.data if t.type == "quiver"]
+
+
+def _arrow_px(q, i=0):
+    """Return the tail and tip of the i-th quiver arrow in pixels relative
+    to its pivot."""
+    verts = q.get_paths()[i].vertices
+    trans = q.get_transform()
+    return trans.transform((verts[0] + verts[6]) / 2), trans.transform(verts[3])
+
+
+def test_quiver_converts():
+    """Quiver arrows convert to a quiver trace with each arrow anchored at
+    its tail and u/v reaching its tip in data units."""
+    x = np.arange(-2, 2.5, 1.0)
+    X, Y = np.meshgrid(x, x)
+    U = np.ones_like(X)
+    V = np.zeros_like(Y)
+    fig, ax = plt.subplots()
+    q = ax.quiver(X, Y, U, V)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    traces = _quiver_traces(plotly_fig)
+    assert len(traces) == 1
+    trace = traces[0]
+    assert len(trace.x) == X.size
+    assert trace.xaxis == "x"
+    assert trace.yaxis == "y"
+    assert trace.anchor == "tail"
+    assert trace.arrowref == "data"
+    assert trace.lengthmode == "raw"
+    assert trace.lengthfactor == 1
+    assert plotly_fig.layout.annotations == ()
+    tail_px, tip_px = _arrow_px(q)
+    pivot_px = ax.transData.transform(q.get_offsets()[0])
+    tail = ax.transData.inverted().transform(pivot_px + tail_px)
+    tip = ax.transData.inverted().transform(pivot_px + tip_px)
+    assert abs(trace.x[0] - tail[0]) < 1e-6
+    assert abs(trace.y[0] - tail[1]) < 1e-6
+    assert abs(trace.u[0] - (tip[0] - tail[0])) < 1e-6
+    assert abs(trace.v[0] - (tip[1] - tail[1])) < 1e-6
+    assert trace.u[0] > 0
+
+
+def test_quiver_per_arrow_colors():
+    """Quiver arrows of each color convert to their own quiver trace with
+    the same arrow sizes."""
+    fig, ax = plt.subplots()
+    ax.quiver([0, 1], [0, 0], [1, 1], [0, 0], color=["red", "blue"], linewidths=[1, 2])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    traces = _quiver_traces(plotly_fig)
+    assert [t.marker.color for t in traces] == [
+        "rgba(255,0,0,1.0)",
+        "rgba(0,0,255,1.0)",
+    ]
+    assert [t.x for t in traces] == [pytest.approx((0,)), pytest.approx((1,))]
+    assert traces[0].marker.line.width == traces[1].marker.line.width
+    assert traces[0].marker.arrowsize == traces[1].marker.arrowsize
+
+
+@pytest.mark.parametrize("headwidth", [3, 6])
+def test_quiver_arrow_sizes_match_shaft_and_head_widths(headwidth):
+    """Quiver arrows take matplotlib's shaft width as the line width, and
+    an arrowsize that gives plotly's head (two barbs 5.8 * arrowsize * line
+    width long at 15 degrees to the shaft, plus the line width) matplotlib's
+    head width."""
+    fig, ax = plt.subplots()
+    q = ax.quiver([0], [0], [1], [0], headwidth=headwidth)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    marker = _quiver_traces(plotly_fig)[0].marker
+    verts = q.get_transform().transform(q.get_paths()[0].vertices)
+    shaft_width = verts[1][1] - verts[5][1]
+    head_width = verts[2][1] - verts[4][1]
+    assert abs(marker.line.width - shaft_width) < 1e-6
+    plotly_head_width = (
+        2 * 5.8 * marker.arrowsize * marker.line.width * np.sin(np.pi / 12)
+        + marker.line.width
+    )
+    assert abs(plotly_head_width - head_width) < 1e-6
+
+
+def test_quiver_masked_vectors_convert():
+    """Quiver arrows with masked vectors convert the unmasked arrows."""
+    fig, ax = plt.subplots()
+    ax.quiver(
+        [0, 1],
+        [0, 0],
+        np.ma.array([1.0, 1.0], mask=[False, True]),
+        np.ma.array([0.0, 0.0], mask=[False, True]),
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert [len(t.x) for t in _quiver_traces(plotly_fig)] == [1]
+
+
+def test_quiver_nan_vectors_convert():
+    """Quiver arrows with NaN vectors convert the finite arrows."""
+    fig, ax = plt.subplots()
+    ax.quiver([0, 1], [0, 0], [1.0, np.nan], [0.0, 0.0])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert [len(t.x) for t in _quiver_traces(plotly_fig)] == [1]
+
+
+def test_quiver_zero_vectors_convert():
+    """A quiver of zero-length vectors converts to zero quiver traces."""
+    fig, ax = plt.subplots()
+    ax.quiver([0], [0], [0], [0])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert _quiver_traces(plotly_fig) == []
+
+
+def test_quiver_nan_tails_convert():
+    """Quiver arrows with NaN tail positions convert the finite arrows."""
+    fig, ax = plt.subplots()
+    ax.quiver([0, np.nan], [0, 0], [1.0, 1.0], [0.0, 0.0])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert [len(t.x) for t in _quiver_traces(plotly_fig)] == [1]
+
+
+def test_quiver_mid_pivot_converts():
+    """Quiver arrows with pivot 'mid' are centered on the grid points."""
+    fig, ax = plt.subplots()
+    q = ax.quiver([0, 1], [0, 0], [1, 1], [0, 0], pivot="mid")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    trace = _quiver_traces(plotly_fig)[0]
+    assert len(trace.x) == 2
+    for i in range(2):
+        center_x = trace.x[i] + trace.u[i] / 2
+        center_y = trace.y[i] + trace.v[i] / 2
+        assert abs(center_x - q.get_offsets()[i][0]) < 1e-6
+        assert abs(center_y - q.get_offsets()[i][1]) < 1e-6
+    assert trace.u[0] > 0
+
+
+def test_quiver_tip_pivot_converts():
+    """Quiver arrows with pivot 'tip' end at the grid points."""
+    fig, ax = plt.subplots()
+    q = ax.quiver([0, 1], [0, 0], [1, 1], [0, 0], pivot="tip")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    trace = _quiver_traces(plotly_fig)[0]
+    assert len(trace.x) == 2
+    for i in range(2):
+        assert abs(trace.x[i] + trace.u[i] - q.get_offsets()[i][0]) < 1e-6
+        assert abs(trace.y[i] + trace.v[i] - q.get_offsets()[i][1]) < 1e-6
+    assert trace.u[0] > 0
+
+
+def test_quiver_arrows_past_the_axes_edge_keep_their_length():
+    """Quiver arrows running past the axes edge keep their full length."""
+    fig, ax = plt.subplots()
+    ax.quiver([1], [1], [1], [0], angles="xy", scale_units="xy", scale=1)
+    ax.set_xlim(0, 1.05)
+    ax.set_ylim(0, 2)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    trace = _quiver_traces(plotly_fig)[0]
+    assert abs(trace.x[0] - 1) < 1e-6
+    assert abs(trace.u[0] - 1) < 1e-6
+
+
+def test_quiver_log_axis_arrows_start_at_data_points():
+    """Quiver arrows on a log x axis start at their data points, with u in
+    decades as plotly log axes expect."""
+    fig, ax = plt.subplots()
+    q = ax.quiver([1, 10, 100], [1, 2, 3], [1, 1, 1], [1, 0, 1])
+    ax.set_xscale("log")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.xaxis.type == "log"
+    trace = _quiver_traces(plotly_fig)[0]
+    pivot_px = ax.transData.transform(q.get_offsets()[0])
+    tail_px, tip_px = _arrow_px(q)
+    tail = ax.transData.inverted().transform(pivot_px + tail_px)
+    tip = ax.transData.inverted().transform(pivot_px + tip_px)
+    assert abs(trace.u[0] - (np.log10(tip[0]) - np.log10(tail[0]))) < 1e-6
+    for x, y, u, start_x, start_y in zip(
+        trace.x, trace.y, trace.u, [1, 10, 100], [1, 2, 3]
+    ):
+        assert abs(x / start_x - 1) < 1e-6
+        assert abs(y - start_y) < 1e-6
+        assert 0 < u < 0.5
+
+
+def test_quiver_axes_coordinates_arrows_start_at_their_positions():
+    """Quiver arrows placed in axes coordinates start at the matching data
+    positions."""
+    fig, ax = plt.subplots()
+    ax.quiver([0.2, 0.5], [0.2, 0.5], [1, 1], [1, 0], transform=ax.transAxes)
+    ax.set_xlim(10, 20)
+    ax.set_ylim(10, 20)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    trace = _quiver_traces(plotly_fig)[0]
+    # axes positions (0.2, 0.2) and (0.5, 0.5) are data (12, 12) and (15, 15)
+    for x, y, u, start in zip(trace.x, trace.y, trace.u, [12, 15]):
+        assert abs(x - start) < 1e-6
+        assert abs(y - start) < 1e-6
+        assert 0 < u < 2
+
+
+def test_quiver_outline_arrows_use_edge_color():
+    """Quiver arrows drawn as outlines (facecolor "none") take their arrow
+    color from the edge color."""
+    fig, ax = plt.subplots()
+    ax.quiver(
+        [0, 1], [0, 1], [1, 1], [1, 0], facecolor="none", edgecolor="r", linewidth=1
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    traces = _quiver_traces(plotly_fig)
+    assert [t.marker.color for t in traces] == ["rgba(255,0,0,1.0)"]
+    assert len(traces[0].x) == 2
+
+
+def test_quiver_date_axis_arrows_use_date_strings():
+    """Quiver arrows on a date x axis start at date strings on the day of
+    each arrow, with u in milliseconds as plotly date axes expect."""
+    dates = [datetime.datetime(2020, 1, day) for day in (1, 2, 3)]
+    fig, ax = plt.subplots()
+    q = ax.quiver(dates, [0, 1, 2], [1, 1, 1], [1, 0, 1])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.xaxis.type == "date"
+    trace = _quiver_traces(plotly_fig)[0]
+    pivot_px = ax.transData.transform(q.get_offsets()[0])
+    tail_px, tip_px = _arrow_px(q)
+    tail = ax.transData.inverted().transform(pivot_px + tail_px)
+    tip = ax.transData.inverted().transform(pivot_px + tip_px)
+    assert abs(trace.u[0] - (tip[0] - tail[0]) * 86400000) < 1e-3
+    for x, day in zip(trace.x, ["2020-01-01", "2020-01-02", "2020-01-03"]):
+        assert isinstance(x, str)
+        assert x.startswith(day)
+
+
+def test_quiver_colormapped_arrows_keep_their_colors():
+    """Colormapped quiver arrows convert to one quiver trace per color, with
+    each arrow starting at its grid point in its matplotlib color."""
+    x = np.linspace(-2, 2, 8)
+    X, Y = np.meshgrid(x, x)
+    fig, ax = plt.subplots()
+    q = ax.quiver(X, Y, -Y, X, Y + X / 8)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    expected = {
+        (round(px, 6), round(py, 6)): "rgba({},{},{},{})".format(
+            int(r * 255), int(g * 255), int(b * 255), a
+        )
+        for (px, py), (r, g, b, a) in zip(q.get_offsets(), q.get_facecolors())
+    }
+    traces = _quiver_traces(plotly_fig)
+    assert len(traces) > 1
+    assert sum(len(t.x) for t in traces) == X.size
+    for trace in traces:
+        for tx, ty, u, v in zip(trace.x, trace.y, trace.u, trace.v):
+            assert trace.marker.color == expected[(round(tx, 6), round(ty, 6))]
+            # the field rotates counterclockwise: u follows -y and v follows x
+            assert np.sign(u) == np.sign(-ty)
+            assert np.sign(v) == np.sign(tx)
+
+
+@pytest.mark.parametrize("mixed", [False, True], ids=["polar", "mixed"])
+def test_quiver_on_polar_axes_warns_and_is_skipped(mixed):
+    """Quiver plots on polar axes are skipped with a warning, and in a mixed
+    figure do not leak onto a cartesian subplot."""
+    fig, ax = _polar_axes(mixed)
+    theta = np.linspace(0, 2 * np.pi, 8, endpoint=False)
+    ax.quiver(theta, np.ones_like(theta), np.cos(theta), np.sin(theta))
+
+    with pytest.warns(UserWarning, match="Quiver plots on polar"):
+        plotly_fig = mpl_to_plotly(fig)
+
+    assert [trace.type for trace in plotly_fig.data] == (["scatter"] if mixed else [])
+
+
+@pytest.mark.parametrize("freq", ["h", "15min", "MS", "YS"])
+def test_quiver_pandas_time_series_axis_u_in_milliseconds(freq):
+    """Quiver arrows on a pandas time-series date x-axis compute u in
+    milliseconds from period ordinals rather than assuming matplotlib days."""
+    import pandas as pd
+    from matplotlylib.mpltools import pandas_period_ordinals_to_datetimes
+
+    index = pd.date_range("2020-01-01", periods=4, freq=freq)
+    fig, ax = plt.subplots()
+    pd.Series([1.0, 2.0, 1.5, 1.0], index=index).plot(ax=ax)
+    xdata = ax.lines[0].get_xdata()
+    ydata = ax.lines[0].get_ydata()
+    q = ax.quiver(xdata, ydata, [1.0, -1.0, 1.0, -1.0], [0.0, 0.0, 0.0, 0.0])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.xaxis.type == "date"
+    trace = _quiver_traces(plotly_fig)[0]
+    fmt = ax.get_xaxis().get_major_formatter()
+    for i in range(len(xdata)):
+        pivot_px = ax.transData.transform(q.get_offsets()[i])
+        tail_px, tip_px = _arrow_px(q, i)
+        tail = ax.transData.inverted().transform(pivot_px + tail_px)
+        tip = ax.transData.inverted().transform(pivot_px + tip_px)
+        tail_dt, tip_dt = pandas_period_ordinals_to_datetimes(
+            [tail[0], tip[0]], fmt.freq
+        )
+        expected_u = (tip_dt - tail_dt).total_seconds() * 1000
+        assert trace.u[i] == pytest.approx(expected_u, rel=1e-6, abs=1e-3)
+
+
+def test_only_visible_quiver_exports():
+    """Hidden quiver plots (set_visible(False)) are not exported."""
+    fig, ax = plt.subplots()
+    ax.quiver([0, 1], [0, 0], [1, 1], [0, 0], color="blue")
+    hidden = ax.quiver([0, 1], [1, 1], [1, 1], [0, 0], color="red")
+    hidden.set_visible(False)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    traces = _quiver_traces(plotly_fig)
+    assert [t.marker.color for t in traces] == ["rgba(0,0,255,1.0)"]
+    assert len(traces[0].x) == 2
+
+
+def test_quiver_transparent_and_zero_linewidth_arrows_are_skipped():
+    """Arrows with no visible face or edge (facecolor 'none' with edgecolor
+    'none' or linewidth 0, or zero alpha) are skipped rather than exported
+    as transparent traces."""
+    fig, ax = plt.subplots()
+    ax.quiver([0, 1], [0, 0], [1, 1], [0, 0], facecolor="none", edgecolor="none")
+    ax.quiver(
+        [0, 1], [1, 1], [1, 1], [0, 0], facecolor="none", edgecolor="none", linewidth=2
+    )
+    ax.quiver(
+        [0, 1], [2, 2], [1, 1], [0, 0], facecolor="none", edgecolor="red", linewidth=0
+    )
+    ax.quiver(
+        [0, 1],
+        [3, 3],
+        [1, 1],
+        [0, 0],
+        color=[(0.0, 0.0, 1.0, 1.0), (1.0, 0.0, 0.0, 0.0)],
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    traces = _quiver_traces(plotly_fig)
+    assert [t.marker.color for t in traces] == ["rgba(0,0,255,1.0)"]
+    assert len(traces[0].x) == 1
+    assert traces[0].x[0] == pytest.approx(0.0)
+    assert traces[0].y[0] == pytest.approx(3.0)
+
+
+def test_quiver_with_legend_label():
+    """Labeled quiver plots export their label once in the legend (even when
+    split across multiple color traces), while unlabeled quivers stay hidden."""
+    fig, ax = plt.subplots()
+    ax.quiver([0, 1], [0, 0], [1, 1], [0, 0], color="navy", label="Wind velocity")
+    ax.quiver(
+        [0, 1],
+        [1, 1],
+        [1, 1],
+        [0, 0],
+        color=["red", "green"],
+        label="Current",
+    )
+    ax.quiver([0, 1], [2, 2], [1, 1], [0, 0], color="gray")
+    ax.legend()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.showlegend is True
+    traces = _quiver_traces(plotly_fig)
+
+    wind = [t for t in traces if t.name == "Wind velocity"]
+    assert len(wind) == 1
+    assert wind[0].showlegend is not False
+
+    current = [t for t in traces if t.name == "Current"]
+    assert len(current) == 2
+    assert sum(t.showlegend is not False for t in current) == 1
+
+    unlabeled = [t for t in traces if t.name is None]
+    assert len(unlabeled) == 1
+    assert unlabeled[0].showlegend is False
+
+
+def test_quiverkey_converts():
+    """ax.quiverkey converts its arrow to a paper-referenced path shape and
+    its label to a paper-referenced annotation."""
+    from matplotlylib import mpltools
+
+    X, Y = np.meshgrid(np.arange(0, 3), np.arange(0, 3))
+    fig, ax = plt.subplots()
+    q = ax.quiver(X, Y, np.ones_like(X), np.zeros_like(Y))
+    qk = ax.quiverkey(q, 0.85, 0.92, 1, "1 m/s", labelpos="E", color="red")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.shapes) == 1
+    shape = plotly_fig.layout.shapes[0]
+    assert shape.type == "path"
+    assert shape.xref == "paper"
+    assert shape.yref == "paper"
+    assert shape.fillcolor == "rgba(255,0,0,1.0)"
+    assert shape.path.startswith("M ") and shape.path.endswith(" Z")
+
+    assert len(plotly_fig.layout.annotations) == 1
+    ann = plotly_fig.layout.annotations[0]
+    assert ann.text == "1 m/s"
+    assert ann.xref == "paper"
+    assert ann.yref == "paper"
+    assert ann.xanchor == "left"
+    assert ann.yanchor == "middle"
+    exp_x, exp_y = mpltools.display_to_paper(*qk.text.get_position(), plotly_fig.layout)
+    assert ann.x == pytest.approx(exp_x, abs=1e-6)
+    assert ann.y == pytest.approx(exp_y, abs=1e-6)
+
+
+@pytest.mark.parametrize(
+    "labelpos, coordinates, pos, xanchor, yanchor",
+    [
+        ("N", "axes", (0.85, 1.05), "center", "bottom"),
+        ("S", "figure", (0.5, 0.95), "center", "top"),
+        ("W", "data", (1.5, 1.5), "right", "middle"),
+        ("E", "inches", (5.0, 4.0), "left", "middle"),
+    ],
+)
+def test_quiverkey_labelpos_and_coordinates(
+    labelpos, coordinates, pos, xanchor, yanchor
+):
+    """QuiverKey converts across all labelpos and coordinate modes, including
+    keys placed outside the axes box."""
+    fig, ax = plt.subplots()
+    q = ax.quiver([0, 1, 2], [0, 1, 2], [1, 1, 1], [0, 0, 0])
+    ax.quiverkey(
+        q, pos[0], pos[1], 1, "1 m/s", labelpos=labelpos, coordinates=coordinates
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.shapes) == 1
+    assert plotly_fig.layout.shapes[0].type == "path"
+    assert len(plotly_fig.layout.annotations) == 1
+    ann = plotly_fig.layout.annotations[0]
+    assert ann.text == "1 m/s"
+    assert ann.xanchor == xanchor
+    assert ann.yanchor == yanchor
+
+
+def test_hidden_quiverkey_is_skipped():
+    """A hidden QuiverKey (set_visible(False)) is not exported."""
+    fig, ax = plt.subplots()
+    q = ax.quiver([0, 1], [0, 1], [1, 1], [0, 0])
+    qk = ax.quiverkey(q, 0.85, 0.92, 1, "1 m/s")
+    qk.set_visible(False)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.shapes == ()
+    assert plotly_fig.layout.annotations == ()
+
+
+@pytest.mark.parametrize(
+    "linestyle, expected_dash",
+    [
+        ("-", "solid"),
+        ("--", "7.4px,3.2px"),
+        (":", "2px,3.3px"),
+        ("-.", "12.8px,3.2px,2px,3.2px"),
+    ],
+)
+def test_quiver_outline_arrows_export_dash_style(linestyle, expected_dash):
+    """Outline-only quiver arrows forward their matplotlib linestyle as
+    marker.line.dash."""
+    fig, ax = plt.subplots()
+    ax.quiver(
+        [0, 1],
+        [0, 1],
+        [1, 1],
+        [1, 0],
+        facecolor="none",
+        edgecolor="crimson",
+        linewidth=2,
+        linestyle=linestyle,
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    trace = _quiver_traces(plotly_fig)[0]
+    assert trace.marker.line.dash == expected_dash
+
+
+def test_quiver_per_arrow_dash_styles_and_filled_stays_solid():
+    """Per-arrow linestyles on outline-only arrows split into separate traces,
+    while filled arrows keep solid dash."""
+    fig, ax = plt.subplots()
+    ax.quiver(
+        [0, 1],
+        [0, 0],
+        [1, 1],
+        [0, 0],
+        facecolor="none",
+        edgecolor="red",
+        linewidth=2,
+        linestyle=["-", "--"],
+    )
+    ax.quiver([0, 1], [1, 1], [1, 1], [0, 0], color="blue", linestyle="--")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    traces = _quiver_traces(plotly_fig)
+    assert [(t.marker.color, t.marker.line.dash) for t in traces] == [
+        ("rgba(255,0,0,1.0)", "solid"),
+        ("rgba(255,0,0,1.0)", "7.4px,3.2px"),
+        ("rgba(0,0,255,1.0)", "solid"),
+    ]
