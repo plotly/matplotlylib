@@ -218,8 +218,8 @@ class PlotlyRenderer(Renderer):
         position of angular value 0 and direction setting the direction
         of positive angles, so both are taken from the matplotlib axes
         to map the two coordinate systems onto each other. Background,
-        grid, frame, and tick label colors are taken from the matplotlib
-        axes like they are for cartesian axes. Theta limits that span less than the
+        grid, frame, and tick label colors and sizes are taken from the
+        matplotlib axes like they are for cartesian axes. Theta limits that span less than the
         full circle set the plotly sector, which is in screen degrees
         counterclockwise from the right. plotly keeps the rotation in
         [-180, 180) and shows the angular ticks whose values lie in the
@@ -236,8 +236,10 @@ class PlotlyRenderer(Renderer):
         theta_offset = ax.get_theta_offset()
         theta_direction = ax.get_theta_direction()
         axes = props.get("axes", [])
-        angular_grid = axes[0].get("grid", {}) if len(axes) > 0 else {}
-        radial_grid = axes[1].get("grid", {}) if len(axes) > 1 else {}
+        angular_axis = axes[0] if len(axes) > 0 else {}
+        radial_axis = axes[1] if len(axes) > 1 else {}
+        angular_grid = angular_axis.get("grid", {})
+        radial_grid = radial_axis.get("grid", {})
         frame = props.get("polar_frame")
         bounds = props["bounds"]
         domain = dict(
@@ -273,7 +275,8 @@ class PlotlyRenderer(Renderer):
                 tickvals=[float(t) for t in np.degrees(ax.xaxis.get_majorticklocs())],
                 ticktext=[t.get_text() for t in ax.xaxis.get_majorticklabels()],
                 tickfont=dict(
-                    color=_export_color(axes[0].get("fontcolor") if axes else None)
+                    size=angular_axis.get("fontsize"),
+                    color=_export_color(angular_axis.get("fontcolor")),
                 ),
                 showgrid=angular_grid.get("gridOn", True),
                 gridcolor=_export_color(angular_grid.get("color", "#B0B0B0")),
@@ -292,9 +295,8 @@ class PlotlyRenderer(Renderer):
                     for t in ax.yaxis.get_majorticklabels()
                 ],
                 tickfont=dict(
-                    color=_export_color(
-                        axes[1].get("fontcolor") if len(axes) > 1 else None
-                    )
+                    size=radial_axis.get("fontsize"),
+                    color=_export_color(radial_axis.get("fontcolor")),
                 ),
                 showgrid=radial_grid.get("gridOn", True),
                 gridcolor=_export_color(radial_grid.get("color", "#B0B0B0")),

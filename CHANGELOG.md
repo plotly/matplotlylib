@@ -9,7 +9,7 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 - Add support for converting matplotlib polar plots to plotly polar subplots in `mpl_to_plotly`, including lines, scatter plots, and filled polygons, theta direction, rotation, and limits, log radial scales, radial origins, and background, grid, and frame colors [[#4](https://github.com/plotly/matplotlylib/pull/4)]
 
 ### Fixed
-- Export polar tick label colors to the plotly angular and radial axis tickfont in `mpl_to_plotly` [[#15](https://github.com/plotly/matplotlylib/pull/15)]
+- Export polar tick label colors and sizes to the plotly angular and radial axis tickfont in `mpl_to_plotly` [[#15](https://github.com/plotly/matplotlylib/pull/15)]
 
 ## [0.2.0] - 2026-12-04
 

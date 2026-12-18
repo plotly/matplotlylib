@@ -1176,8 +1176,10 @@ def test_polar_plot_converts():
     assert polar.angularaxis.linecolor == "#000000"
     assert polar.angularaxis.linewidth == 0.8
     assert polar.angularaxis.tickfont.color == "#000000"
+    assert polar.angularaxis.tickfont.size == 10.0
     assert polar.radialaxis.showline is False
     assert polar.radialaxis.tickfont.color == "#000000"
+    assert polar.radialaxis.tickfont.size == 10.0
 
 
 def test_polar_grid_with_tuple_color():
@@ -1699,6 +1701,35 @@ def test_custom_polar_tick_label_colors_are_preserved():
     polar = plotly_fig.layout.polar
     assert polar.angularaxis.tickfont.color == "#0000FF"
     assert polar.radialaxis.tickfont.color == "#008000"
+
+
+def test_custom_polar_tick_label_sizes_are_preserved():
+    """Custom polar tick label font sizes are preserved in the plotly tickfont."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.plot([0, 1], [0, 1])
+    ax.tick_params(axis="x", labelsize=18)
+    ax.tick_params(axis="y", labelsize=7)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    polar = plotly_fig.layout.polar
+    assert polar.angularaxis.tickfont.size == 18.0
+    assert polar.radialaxis.tickfont.size == 7.0
+
+
+def test_polar_grid_tick_label_sizes_are_preserved():
+    """Font sizes set via set_thetagrids and set_rgrids are preserved in the
+    plotly tickfont."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.plot([0, 1], [0, 1])
+    ax.set_thetagrids([0, 90, 180, 270], fontsize=16)
+    ax.set_rgrids([0.5, 1.0], fontsize=14)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    polar = plotly_fig.layout.polar
+    assert polar.angularaxis.tickfont.size == 16.0
+    assert polar.radialaxis.tickfont.size == 14.0
 
 
 def _polar_axes(mixed):
