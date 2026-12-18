@@ -2322,3 +2322,32 @@ def test_rotated_zero_height_blended_rectangle_warns_and_does_not_convert():
         plotly_fig = mpl_to_plotly(fig)
 
     assert len(plotly_fig.layout.shapes) == 0
+
+
+def test_zero_axes_fraction_spans_inside_domain_convert_when_clipped(recwarn):
+    """Zero-width axhspan (xmin == xmax) and zero-height axvspan (ymin == ymax)
+    inside [0, 1] still convert when clip_on=True, while those outside [0, 1]
+    are skipped."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    ax.axhspan(2, 8, xmin=0.5, xmax=0.5, edgecolor="orange", linewidth=4)
+    ax.axvspan(2, 8, ymin=0.5, ymax=0.5, edgecolor="green", linewidth=4)
+    ax.axhspan(2, 8, xmin=1.5, xmax=1.5, edgecolor="red", linewidth=4)
+    ax.axvspan(2, 8, ymin=-0.2, ymax=-0.2, edgecolor="blue", linewidth=4)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.shapes) == 2
+    hspan, vspan = plotly_fig.layout.shapes
+    assert hspan.xref == "x domain"
+    assert hspan.yref == "y"
+    assert np.allclose([hspan.x0, hspan.x1, hspan.y0, hspan.y1], [0.5, 0.5, 2.0, 8.0])
+    assert hspan.line.color == "#FFA500"
+    assert hspan.line.width == 4.0
+    assert vspan.xref == "x"
+    assert vspan.yref == "y domain"
+    assert np.allclose([vspan.x0, vspan.x1, vspan.y0, vspan.y1], [2.0, 8.0, 0.5, 0.5])
+    assert vspan.line.color == "#008000"
+    assert vspan.line.width == 4.0
+    path_warnings = [w for w in recwarn if "path object" in str(w.message)]
+    assert path_warnings == []

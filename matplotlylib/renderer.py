@@ -199,6 +199,21 @@ def _is_axis_aligned_rectangle(points):
     return len(corners) == expected_corners
 
 
+def _clip_axes_fraction(lo, hi):
+    """Clamp an axes-fraction interval [lo, hi] to [0, 1], returning None when
+    clipped completely outside the axes domain. Zero-extent intervals lying
+    within [0, 1] are preserved."""
+    if hi - lo <= 1e-9:
+        if lo < -1e-9 or hi > 1.0 + 1e-9:
+            return None
+        val = min(1.0, max(0.0, lo))
+        return val, val
+    lo, hi = max(0.0, lo), min(1.0, hi)
+    if hi - lo <= 1e-9:
+        return None
+    return lo, hi
+
+
 class PlotlyRenderer(Renderer):
     """A renderer class inheriting from base for rendering mpl plots in plotly.
 
@@ -1004,15 +1019,17 @@ class PlotlyRenderer(Renderer):
         y0, y1 = float(min(ys)), float(max(ys))
         if props["mplobj"].get_clip_on():
             if x_in_axes:
-                x0, x1 = max(0.0, x0), min(1.0, x1)
-                if x1 - x0 <= 1e-9:
+                clipped = _clip_axes_fraction(x0, x1)
+                if clipped is None:
                     self.msg += "    Span is clipped outside axes, not drawing\n"
                     return
+                x0, x1 = clipped
             if y_in_axes:
-                y0, y1 = max(0.0, y0), min(1.0, y1)
-                if y1 - y0 <= 1e-9:
+                clipped = _clip_axes_fraction(y0, y1)
+                if clipped is None:
                     self.msg += "    Span is clipped outside axes, not drawing\n"
                     return
+                y0, y1 = clipped
         if self.x_is_mpl_date and not x_in_axes:
             x0, x1 = self._convert_x_dates([x0, x1])
         axis_suffix = str(self.axis_ct) if self.axis_ct > 1 else ""
