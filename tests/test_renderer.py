@@ -2500,3 +2500,38 @@ def test_plot3d_non_data_lines_stay_off_preceding_2d_subplot(add_line):
 
     assert [trace.type for trace in plotly_fig.data] == ["scatter", "scatter3d"]
     assert not plotly_fig.layout.shapes
+
+
+def test_plot3d_grid_color():
+    """3D scene axes export the matplotlib 3D grid color, including named and
+    shorthand grayscale colors from styles."""
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.plot([0, 1], [0, 1], [0, 1])
+    default_scene = mpl_to_plotly(fig).layout.scene
+
+    with plt.style.context("dark_background"):
+        fig = plt.figure()
+        ax = fig.add_subplot(projection="3d")
+        ax.plot([0, 1], [0, 1], [0, 1])
+        dark_scene = mpl_to_plotly(fig).layout.scene
+
+    with plt.style.context("seaborn-v0_8-whitegrid"):
+        fig = plt.figure()
+        ax = fig.add_subplot(projection="3d")
+        ax.plot([0, 1], [0, 1], [0, 1])
+        styled_scene = mpl_to_plotly(fig).layout.scene
+
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.plot([0, 1], [0, 1], [0, 1])
+    ax.xaxis._axinfo["grid"]["color"] = "red"
+    custom_scene = mpl_to_plotly(fig).layout.scene
+
+    for axis in (default_scene.xaxis, default_scene.yaxis, default_scene.zaxis):
+        assert axis.gridcolor == "#B0B0B0"
+    for axis in (dark_scene.xaxis, dark_scene.yaxis, dark_scene.zaxis):
+        assert axis.gridcolor == "#FFFFFF"
+    for axis in (styled_scene.xaxis, styled_scene.yaxis, styled_scene.zaxis):
+        assert axis.gridcolor == "#CCCCCC"
+    assert custom_scene.xaxis.gridcolor == "#FF0000"

@@ -404,6 +404,9 @@ class PlotlyRenderer(Renderer):
             lim = getattr(ax, "get_{0}lim".format(axis_name))()
             label = getattr(ax, "get_{0}label".format(axis_name))()
             line_color = _export_color(mcolors.to_rgba(axis_obj.line.get_color()))
+            grid_color = _export_color(
+                mcolors.to_rgba(axis_obj._axinfo["grid"]["color"])
+            )
             tick_color = (
                 _export_color(mcolors.to_rgba(axis_obj.get_ticklabels()[0].get_color()))
                 if axis_obj.get_ticklabels()
@@ -427,6 +430,7 @@ class PlotlyRenderer(Renderer):
                 range=[float(lim[0]), float(lim[1])],
                 showline=True,
                 linecolor=line_color,
+                gridcolor=grid_color,
             )
             if axis_obj.get_scale() == "log":
                 d["type"] = "log"
