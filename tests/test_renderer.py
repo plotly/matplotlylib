@@ -1923,6 +1923,48 @@ def test_out_of_figure_and_degenerate_polar_add_axes():
     assert plotly_fig_empty.layout.margin.r == 0
 
 
+def test_subplot_title_and_offset_text_not_double_transformed():
+    """Subplot titles use their true display position (bottom of text bbox)
+    without double-applying ScaledTranslation padding, and composite-transform
+    text objects are transformed once."""
+    fig = plt.figure(figsize=(10, 4))
+    sf_left, sf_right = fig.subfigures(1, 2)
+    ax1 = sf_left.subplots(subplot_kw={"projection": "polar"})
+    ax2 = sf_right.subplots(subplot_kw={"projection": "polar"})
+    ax1.plot([0, 1], [0.5, 1.0])
+    ax1.set_title("Left Polar")
+    ax2.plot([0, 1], [0.5, 1.0])
+    ax2.set_title("Right Polar")
+    fig.canvas.draw()
+    expected_y0 = ax1.title.get_window_extent().y0
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    margin = plotly_fig.layout.margin
+    plot_height = plotly_fig.layout.height - (margin.t + margin.b)
+    for ann in plotly_fig.layout.annotations:
+        px_y = margin.b + ann.y * plot_height
+        assert px_y == pytest.approx(expected_y0, abs=1.0)
+        assert ann.yanchor == "bottom"
+
+    # Text with an explicit ScaledTranslation offset transform is transformed once
+    fig2, ax = plt.subplots(figsize=(6, 4))
+    ax.plot([0, 1], [0, 1])
+    offset = transforms.ScaledTranslation(0, 20 / 72, fig2.dpi_scale_trans)
+    text = ax.text(0.5, 0.5, "shifted", transform=ax.transAxes + offset)
+    fig2.canvas.draw()
+    expected_x_px, expected_y_px = text.get_transform().transform(text.get_position())
+
+    plotly_fig2 = mpl_to_plotly(fig2)
+
+    (ann2,) = plotly_fig2.layout.annotations
+    m2 = plotly_fig2.layout.margin
+    pw2 = plotly_fig2.layout.width - (m2.l + m2.r)
+    ph2 = plotly_fig2.layout.height - (m2.t + m2.b)
+    assert m2.l + ann2.x * pw2 == pytest.approx(expected_x_px, abs=1.0)
+    assert m2.b + ann2.y * ph2 == pytest.approx(expected_y_px, abs=1.0)
+
+
 def _polar_axes(mixed):
     """Return a figure and its polar axes, after a cartesian line plot if mixed."""
     if mixed:

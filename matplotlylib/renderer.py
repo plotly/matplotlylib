@@ -1397,9 +1397,8 @@ class PlotlyRenderer(Renderer):
                 return
             if props["coordinates"] != "data" or self.current_is_polar:
                 self.msg += "        Text object isn't on cartesian 'data' axes\n"
-                x_px, y_px = (
-                    props["mplobj"].get_transform().transform(props["position"])
-                )
+                text_obj = props["mplobj"]
+                x_px, y_px = text_obj.get_transform().transform(text_obj.get_position())
                 x, y = mpltools.display_to_paper(x_px, y_px, self.plotly_fig["layout"])
                 xref = "paper"
                 yref = "paper"
@@ -1422,8 +1421,9 @@ class PlotlyRenderer(Renderer):
                         "            Text object is outside "
                         "plotting area, making 'paper' reference.\n"
                     )
-                    x_px, y_px = (
-                        props["mplobj"].get_transform().transform(props["position"])
+                    text_obj = props["mplobj"]
+                    x_px, y_px = text_obj.get_transform().transform(
+                        text_obj.get_position()
                     )
                     x, y = mpltools.display_to_paper(
                         x_px, y_px, self.plotly_fig["layout"]
@@ -1484,7 +1484,9 @@ class PlotlyRenderer(Renderer):
         self.msg += "        Attempting to draw a title\n"
         if sum(1 for _ in iter_axes(self.mpl_fig)) > 1:
             self.msg += "          More than one subplot, adding title as annotation\n"
-            x_px, y_px = props["mplobj"].get_transform().transform(props["position"])
+            title_obj = props["mplobj"]
+            x_px, _ = title_obj.get_transform().transform(title_obj.get_position())
+            y_px = title_obj.get_window_extent().y0
             x, y = mpltools.display_to_paper(x_px, y_px, self.plotly_fig["layout"])
             annotation = go.layout.Annotation(
                 text=props["text"],
