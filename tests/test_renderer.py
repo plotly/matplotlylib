@@ -2605,3 +2605,17 @@ def test_plot3d_tick_font_size():
     assert scene.xaxis.tickfont.size == 12
     assert scene.yaxis.tickfont.size == 18
     assert scene.zaxis.tickfont.size == 14
+
+
+def test_plot3d_individual_axis_hidden():
+    """Hiding a single 3D axis via set_visible(False) hides only that scene
+    axis."""
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.plot([0, 1], [0, 1], [0, 1])
+    ax.zaxis.set_visible(False)
+
+    scene = mpl_to_plotly(fig).layout.scene
+    assert scene.xaxis.visible is None
+    assert scene.yaxis.visible is None
+    assert scene.zaxis.visible is False
