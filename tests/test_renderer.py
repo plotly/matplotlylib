@@ -1884,6 +1884,45 @@ def test_polar_axis_off_frame_off_patch_hidden_and_axis_visibility():
     assert p_noy.radialaxis.visible is False
 
 
+def test_out_of_figure_and_degenerate_polar_add_axes():
+    """Polar add_axes extending outside [0, 1] or with zero size convert
+    without negative margin or NaN domain ValueErrors."""
+    fig = plt.figure(figsize=(8, 4))
+    ax1 = fig.add_axes([0.05, 0.1, 0.4, 0.8], projection="polar")
+    ax2 = fig.add_axes([0.65, 0.1, 0.4, 0.8], projection="polar")
+    ax1.plot([0, 1], [0.5, 1.0])
+    ax2.plot([0, 1], [0.5, 1.0])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.margin.r == 0
+    assert plotly_fig.layout.margin.l == 40
+    assert list(plotly_fig.layout.polar.domain.x) == pytest.approx([0.0, 0.4 / 0.95])
+    assert list(plotly_fig.layout.polar2.domain.x) == pytest.approx([0.6 / 0.95, 1.0])
+
+    # Left/bottom extending past 0
+    fig_neg = plt.figure(figsize=(6, 6))
+    ax_neg = fig_neg.add_axes([-0.1, -0.05, 0.5, 0.5], projection="polar")
+    ax_neg.plot([0, 1], [0.5, 1.0])
+    plotly_fig_neg = mpl_to_plotly(fig_neg)
+    assert plotly_fig_neg.layout.margin.l == 0
+    assert plotly_fig_neg.layout.margin.b == 0
+    assert list(plotly_fig_neg.layout.polar.domain.x) == pytest.approx([0.0, 1.0])
+
+    # Degenerate zero-width axes
+    fig_zero = plt.figure()
+    fig_zero.add_axes([0.5, 0.5, 0.0, 0.4], projection="polar")
+    plotly_fig_zero = mpl_to_plotly(fig_zero)
+    assert all(0.0 <= v <= 1.0 for v in plotly_fig_zero.layout.polar.domain.x)
+    assert all(0.0 <= v <= 1.0 for v in plotly_fig_zero.layout.polar.domain.y)
+
+    # Empty figure with no axes
+    fig_empty = plt.figure()
+    plotly_fig_empty = mpl_to_plotly(fig_empty)
+    assert plotly_fig_empty.layout.margin.l == 0
+    assert plotly_fig_empty.layout.margin.r == 0
+
+
 def _polar_axes(mixed):
     """Return a figure and its polar axes, after a cartesian line plot if mixed."""
     if mixed:

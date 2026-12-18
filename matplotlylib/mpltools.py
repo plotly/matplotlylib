@@ -161,8 +161,14 @@ def convert_x_domain(mpl_plot_bounds, mpl_max_x_bounds):
     """
     mpl_x_dom = [mpl_plot_bounds[0], mpl_plot_bounds[0] + mpl_plot_bounds[2]]
     plotting_width = mpl_max_x_bounds[1] - mpl_max_x_bounds[0]
+    if plotting_width <= 0:
+        return [0.0, 1.0]
     x0 = (mpl_x_dom[0] - mpl_max_x_bounds[0]) / plotting_width
     x1 = (mpl_x_dom[1] - mpl_max_x_bounds[0]) / plotting_width
+    x0 = min(max(x0, 0.0), 1.0)
+    x1 = min(max(x1, 0.0), 1.0)
+    if x0 > x1:
+        x0, x1 = x1, x0
     return [x0, x1]
 
 
@@ -192,8 +198,14 @@ def convert_y_domain(mpl_plot_bounds, mpl_max_y_bounds):
     """
     mpl_y_dom = [mpl_plot_bounds[1], mpl_plot_bounds[1] + mpl_plot_bounds[3]]
     plotting_height = mpl_max_y_bounds[1] - mpl_max_y_bounds[0]
+    if plotting_height <= 0:
+        return [0.0, 1.0]
     y0 = (mpl_y_dom[0] - mpl_max_y_bounds[0]) / plotting_height
     y1 = (mpl_y_dom[1] - mpl_max_y_bounds[0]) / plotting_height
+    y0 = min(max(y0, 0.0), 1.0)
+    y1 = min(max(y1, 0.0), 1.0)
+    if y0 > y1:
+        y0, y1 = y1, y0
     return [y0, y1]
 
 
@@ -239,8 +251,17 @@ def get_axes_bounds(fig):
         x_max.append(bounds[0] + bounds[2])
         y_min.append(bounds[1])
         y_max.append(bounds[1] + bounds[3])
-    x_min, y_min, x_max, y_max = min(x_min), min(y_min), max(x_max), max(y_max)
-    return (x_min, x_max), (y_min, y_max)
+    if not x_min:
+        return (0.0, 1.0), (0.0, 1.0)
+    x0 = min(max(min(x_min), 0.0), 1.0)
+    x1 = min(max(max(x_max), 0.0), 1.0)
+    y0 = min(max(min(y_min), 0.0), 1.0)
+    y1 = min(max(max(y_max), 0.0), 1.0)
+    if x0 >= x1:
+        x0, x1 = 0.0, 1.0
+    if y0 >= y1:
+        y0, y1 = 0.0, 1.0
+    return (x0, x1), (y0, y1)
 
 
 def get_axis_mirror(main_spine, mirror_spine, main_tick_markers, mirror_tick_markers):

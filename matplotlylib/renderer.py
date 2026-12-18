@@ -347,10 +347,16 @@ class PlotlyRenderer(Renderer):
         self.plotly_fig["layout"].paper_bgcolor = _export_color(props["figbg"])
         self.mpl_x_bounds, self.mpl_y_bounds = mpltools.get_axes_bounds(fig)
         margin = go.layout.Margin(
-            l=int(self.mpl_x_bounds[0] * self.plotly_fig["layout"]["width"]),
-            r=int((1 - self.mpl_x_bounds[1]) * self.plotly_fig["layout"]["width"]),
-            t=int((1 - self.mpl_y_bounds[1]) * self.plotly_fig["layout"]["height"]),
-            b=int(self.mpl_y_bounds[0] * self.plotly_fig["layout"]["height"]),
+            l=max(0, int(self.mpl_x_bounds[0] * self.plotly_fig["layout"]["width"])),
+            r=max(
+                0,
+                int((1 - self.mpl_x_bounds[1]) * self.plotly_fig["layout"]["width"]),
+            ),
+            t=max(
+                0,
+                int((1 - self.mpl_y_bounds[1]) * self.plotly_fig["layout"]["height"]),
+            ),
+            b=max(0, int(self.mpl_y_bounds[0] * self.plotly_fig["layout"]["height"])),
             pad=0,
         )
         self.plotly_fig["layout"]["margin"] = margin
