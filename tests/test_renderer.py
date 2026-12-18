@@ -2061,6 +2061,56 @@ def test_plot3d_camera_up_vector(elev, azim, roll, up):
     assert plotly_fig.layout.scene.dragmode == "orbit"
 
 
+@pytest.mark.parametrize(
+    "vertical_axis, roll",
+    [
+        ("y", 0),
+        ("x", 0),
+        ("y", 35),
+        ("x", -30),
+    ],
+)
+def test_plot3d_camera_and_aspect_follow_vertical_axis(vertical_axis, roll):
+    """view_init with vertical_axis='x' or 'y' rolls the camera eye, up
+    vector, and box aspect to match matplotlib."""
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.plot([0, 1], [0, 1], [0, 1])
+    ax.view_init(elev=30, azim=-60, roll=roll, vertical_axis=vertical_axis)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    scene = plotly_fig.layout.scene
+    camera = scene.camera
+    np.testing.assert_allclose(_unit(camera.eye), ax._view_w, atol=1e-9)
+    up = _unit(camera.up)
+    up_proj = up - np.dot(up, ax._view_w) * ax._view_w
+    up_proj /= np.linalg.norm(up_proj)
+    np.testing.assert_allclose(up_proj, ax._view_v, atol=1e-9)
+    if roll == 0:
+        expected_up = [1, 0, 0] if vertical_axis == "x" else [0, 1, 0]
+        np.testing.assert_allclose(up, expected_up, atol=1e-9)
+    assert scene.dragmode == "orbit"
+    expected_aspect = ax._roll_to_vertical(ax.get_box_aspect())
+    got_aspect = [scene.aspectratio.x, scene.aspectratio.y, scene.aspectratio.z]
+    np.testing.assert_allclose(got_aspect, expected_aspect, atol=1e-9)
+
+
+@pytest.mark.parametrize("vertical_axis", ["x", "y"])
+def test_plot3d_custom_box_aspect_with_vertical_axis(vertical_axis):
+    """set_box_aspect after view_init(vertical_axis=...) keeps the requested
+    x:y:z proportions on the plotly scene."""
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.plot([0, 1], [0, 1], [0, 1])
+    ax.view_init(elev=30, azim=-60, vertical_axis=vertical_axis)
+    ax.set_box_aspect((2, 1, 0.5))
+
+    scene = mpl_to_plotly(fig).layout.scene
+    aspect = np.array([scene.aspectratio.x, scene.aspectratio.y, scene.aspectratio.z])
+    np.testing.assert_allclose(aspect / aspect[1], [2.0, 1.0, 0.5], atol=1e-9)
+
+
 def test_plot3d_marker_symbols():
     """3D line markers export as scatter3d symbols; triangles and stars export
     as circles."""

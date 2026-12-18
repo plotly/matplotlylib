@@ -37,6 +37,18 @@ _SCATTER3D_SYMBOLS = (
 )
 
 
+def _roll_to_vertical(vec, vertical_axis):
+    """Roll a 3-vector to align the z component with matplotlib's vertical_axis.
+
+    Matches ``Axes3D._roll_to_vertical``: vertical_axis 2 ('z') is unchanged,
+    1 ('y') shifts left by 1, and 0 ('x') shifts left by 2.
+    """
+    shift = vertical_axis - 2
+    if shift == 0:
+        return tuple(vec)
+    return tuple(vec[(i - shift) % 3] for i in range(3))
+
+
 def _scene_camera(ax):
     """Return the plotly scene camera matching the view angles of a 3d axes.
 
@@ -44,11 +56,13 @@ def _scene_camera(ax):
     and azimuth. The up vector is the vertical axis, pointing down when the
     elevation is past +-90 degrees like in matplotlib; with a roll angle, or
     when looking straight along the vertical axis, it is the screen-up
-    direction computed like ``mpl_toolkits.mplot3d.proj3d._view_axes``.
+    direction computed like ``mpl_toolkits.mplot3d.proj3d._view_axes``. Both
+    vectors are rolled to match ``ax._vertical_axis``.
     """
     elev = math.radians(ax.elev)
     azim = math.radians(ax.azim)
     roll = math.radians(ax.roll)
+    vertical_axis = getattr(ax, "_vertical_axis", 2)
     # unit vector from the scene center towards the eye
     view = (
         math.cos(elev) * math.cos(azim),
@@ -68,6 +82,8 @@ def _scene_camera(ax):
         up = tuple(
             u * math.cos(roll) + r * math.sin(roll) for u, r in zip(screen_up, right)
         )
+    view = _roll_to_vertical(view, vertical_axis)
+    up = _roll_to_vertical(up, vertical_axis)
     # the eye distance keeps the whole default box in view
     distance = 1.65 * math.sqrt(3)
     return dict(
@@ -445,7 +461,9 @@ class PlotlyRenderer(Renderer):
             # plotly's turntable drag mode resets the up vector to +z
             scene_kwargs["dragmode"] = "orbit"
         if hasattr(ax, "get_box_aspect"):
-            aspect = ax.get_box_aspect()
+            aspect = _roll_to_vertical(
+                ax.get_box_aspect(), getattr(ax, "_vertical_axis", 2)
+            )
             scene_kwargs["aspectmode"] = "manual"
             scene_kwargs["aspectratio"] = dict(
                 x=float(aspect[0]),
