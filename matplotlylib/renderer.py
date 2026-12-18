@@ -1422,6 +1422,23 @@ class PlotlyRenderer(Renderer):
             text = props["text"]
             if isinstance(text, str):
                 text = text.replace("\r\n", "\n").replace("\n", "<br>")
+            bbox = props["style"].get("bbox")
+            bbox_kwargs = {}
+            if bbox is not None:
+                facecolor = _export_color(bbox["facecolor"])
+                if facecolor != "rgba(0,0,0,0)":
+                    bbox_kwargs["bgcolor"] = facecolor
+                edgecolor = _export_color(bbox["edgecolor"])
+                linewidth = bbox["linewidth"]
+                if edgecolor != "rgba(0,0,0,0)" and linewidth:
+                    bbox_kwargs["bordercolor"] = edgecolor
+                    bbox_kwargs["borderwidth"] = linewidth
+                else:
+                    bbox_kwargs["borderwidth"] = 0
+                if bbox.get("pad") is not None:
+                    bbox_kwargs["borderpad"] = max(
+                        0.0, float(bbox["pad"] * props["style"]["fontsize"])
+                    )
             annotation = go.layout.Annotation(
                 text=text,
                 opacity=props["style"]["alpha"],
@@ -1437,7 +1454,12 @@ class PlotlyRenderer(Renderer):
                 font=go.layout.annotation.Font(
                     color=_export_color(props["style"]["color"]),
                     size=props["style"]["fontsize"],
+                    weight=mpltools.convert_font_weight(
+                        props["style"].get("fontweight")
+                    ),
+                    style=mpltools.convert_font_style(props["style"].get("fontstyle")),
                 ),
+                **bbox_kwargs,
             )
             self.plotly_fig["layout"]["annotations"] += (annotation,)
             self.msg += "    Heck, yeah I drew that annotation\n"

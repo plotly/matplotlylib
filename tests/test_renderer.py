@@ -2225,3 +2225,54 @@ def test_single_subplot_multiline_title_stays_above_axes():
     _, y_px = ax_title.get_transform().transform(ax_title.get_unitless_position())
     expected_y = (y_px + 1.3 * ax_title.get_size()) / plotly_fig.layout.height
     assert abs(title.y - expected_y) < 1e-6
+
+
+def test_figtext_font_weight_style_and_bbox():
+    """Figure text exports fontweight, fontstyle, and bbox styling to Plotly annotations."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    fig.suptitle("Bold Italic", fontweight="bold", fontstyle="italic")
+    fig.text(0.5, 0.7, "Semibold Oblique", fontweight="semibold", fontstyle="oblique")
+    fig.text(
+        0.5,
+        0.5,
+        "Callout",
+        fontweight="bold",
+        bbox=dict(facecolor="wheat", edgecolor="black", linewidth=1.5, alpha=0.8),
+    )
+    fig.text(0.2, 0.2, "Outline only", bbox=dict(fill=False, edgecolor="red"))
+    fig.text(0.8, 0.2, "No edge", bbox=dict(facecolor="wheat", edgecolor="none"))
+    fig.text(0.5, 0.2, "Plain")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    anns = {ann.text: ann for ann in plotly_fig.layout.annotations}
+
+    assert anns["Bold Italic"].font.weight == "bold"
+    assert anns["Bold Italic"].font.style == "italic"
+
+    assert anns["Semibold Oblique"].font.weight == 600
+    assert anns["Semibold Oblique"].font.style == "italic"
+
+    callout = anns["Callout"]
+    assert callout.font.weight == "bold"
+    assert callout.bgcolor == "rgba(245, 222, 179, 0.8)"
+    assert callout.bordercolor == "rgba(0, 0, 0, 0.8)"
+    assert callout.borderwidth == 1.5
+    assert callout.borderpad > 0
+
+    outline = anns["Outline only"]
+    assert outline.bgcolor is None
+    assert outline.bordercolor == "#FF0000"
+    assert outline.borderwidth == 1.0
+
+    no_edge = anns["No edge"]
+    assert no_edge.bgcolor == "#F5DEB3"
+    assert no_edge.bordercolor is None
+    assert no_edge.borderwidth == 0
+
+    plain = anns["Plain"]
+    assert plain.font.weight is None
+    assert plain.font.style is None
+    assert plain.bgcolor is None
+    assert plain.bordercolor is None
