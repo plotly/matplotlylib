@@ -2146,3 +2146,28 @@ def test_hidden_figtext_is_skipped():
     plotly_fig = mpl_to_plotly(fig)
 
     assert [ann.text for ann in plotly_fig.layout.annotations] == ["visible figtext"]
+
+
+def test_figtext_without_axes_converts():
+    """A figure with only figure-level text and no axes converts without crashing."""
+    fig = plt.figure(figsize=(6, 4))
+    fig.text(0.5, 0.5, "standalone", ha="center", va="center")
+    fig.suptitle("title")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 0
+    anns = {ann.text: ann for ann in plotly_fig.layout.annotations}
+    assert set(anns) == {"standalone", "title"}
+    assert (anns["standalone"].xref, anns["standalone"].yref) == ("paper", "paper")
+    assert abs(anns["standalone"].x - 0.5) < 1e-6
+    assert abs(anns["standalone"].y - 0.5) < 1e-6
+    assert abs(anns["title"].x - 0.5) < 1e-6
+    assert abs(anns["title"].y - 0.98) < 1e-6
+    assert plotly_fig.layout.margin.l == 0
+    assert plotly_fig.layout.margin.r == 0
+    assert plotly_fig.layout.margin.t == 0
+    assert plotly_fig.layout.margin.b == 0
+    assert plotly_fig.layout.xaxis.visible is False
+    assert plotly_fig.layout.yaxis.visible is False
+    assert plotly_fig.layout.plot_bgcolor == "rgba(0,0,0,0)"

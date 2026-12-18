@@ -332,6 +332,10 @@ class PlotlyRenderer(Renderer):
             pad=0,
         )
         self.plotly_fig["layout"]["margin"] = margin
+        if not fig.get_axes():
+            self.plotly_fig["layout"].plot_bgcolor = "rgba(0,0,0,0)"
+            self.plotly_fig["layout"]["xaxis"] = go.layout.XAxis(visible=False)
+            self.plotly_fig["layout"]["yaxis"] = go.layout.YAxis(visible=False)
 
     def close_figure(self, fig):
         """Closes figure by cleaning up data and layout dictionaries.
