@@ -2351,3 +2351,37 @@ def test_zero_axes_fraction_spans_inside_domain_convert_when_clipped(recwarn):
     assert vspan.line.width == 4.0
     path_warnings = [w for w in recwarn if "path object" in str(w.message)]
     assert path_warnings == []
+
+
+def test_span_with_custom_dash_tuple_linestyle_converts(recwarn):
+    """Spans with custom dash-tuple linestyles preserve their scaled dash
+    patterns without emitting a line-style warning."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    ax.axhspan(
+        1, 2, facecolor="orange", edgecolor="black", linewidth=2, linestyle=(0, (5, 2))
+    )
+    ax.axvspan(
+        3,
+        4,
+        facecolor="green",
+        edgecolor="black",
+        linewidth=2,
+        linestyle=(0, [3, 1, 1, 1]),
+    )
+    ax.axhspan(
+        5, 6, facecolor="blue", edgecolor="black", linewidth=2, linestyle=(0, ())
+    )
+    ax.axvspan(
+        7, 8, facecolor="purple", edgecolor="black", linewidth=2, linestyle=(0, None)
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    h1, v1, h2, v2 = plotly_fig.layout.shapes
+    assert h1.line.dash == "10px,4px"
+    assert v1.line.dash == "6px,2px,2px,2px"
+    assert h2.line.dash == "solid"
+    assert v2.line.dash == "solid"
+    ls_warnings = [w for w in recwarn if "line style" in str(w.message)]
+    assert ls_warnings == []
