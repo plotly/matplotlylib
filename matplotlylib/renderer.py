@@ -175,14 +175,17 @@ def _find_blended_transform(transform):
 
 
 def _is_axis_aligned_rectangle(points):
-    """Check whether polygon vertices trace an axis-aligned rectangle: every
-    vertex is a corner of the bounding box and all four corners appear."""
+    """Check whether polygon vertices trace an axis-aligned rectangle
+    (including degenerate zero-width or zero-height spans): every vertex is a
+    corner of the bounding box and all distinct corners of that box appear."""
     xs = [float(x) for x, _ in points]
     ys = [float(y) for _, y in points]
-    if not xs:
+    if not xs or not all(math.isfinite(v) for v in xs + ys):
         return False
     x_min, x_max = min(xs), max(xs)
     y_min, y_max = min(ys), max(ys)
+    x_collapsed = math.isclose(x_min, x_max, abs_tol=1e-9)
+    y_collapsed = math.isclose(y_min, y_max, abs_tol=1e-9)
     corners = set()
     for x, y in zip(xs, ys):
         at_x_min = math.isclose(x, x_min, abs_tol=1e-9)
@@ -192,7 +195,8 @@ def _is_axis_aligned_rectangle(points):
         if not (at_x_min or at_x_max) or not (at_y_min or at_y_max):
             return False
         corners.add((at_x_max, at_y_max))
-    return len(corners) == 4
+    expected_corners = (1 if x_collapsed else 2) * (1 if y_collapsed else 2)
+    return len(corners) == expected_corners
 
 
 class PlotlyRenderer(Renderer):

@@ -2279,3 +2279,46 @@ def test_blended_polygons_warn_and_do_not_convert_to_spans(make_polygon):
         plotly_fig = mpl_to_plotly(fig)
 
     assert len(plotly_fig.layout.shapes) == 0
+
+
+def test_zero_thickness_spans_convert_without_warning(recwarn):
+    """Zero-thickness spans (ymin == ymax or xmin == xmax) still convert to
+    layout shapes without emitting a path warning."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    ax.axhspan(4, 4, color="orange", linewidth=3)
+    ax.axvspan(6, 6, color="green", linewidth=3)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.shapes) == 2
+    hspan, vspan = plotly_fig.layout.shapes
+    assert hspan.xref == "x domain"
+    assert hspan.yref == "y"
+    assert np.allclose([hspan.x0, hspan.x1, hspan.y0, hspan.y1], [0.0, 1.0, 4.0, 4.0])
+    assert hspan.line.color == "#FFA500"
+    assert hspan.line.width == 3.0
+    assert vspan.xref == "x"
+    assert vspan.yref == "y domain"
+    assert np.allclose([vspan.x0, vspan.x1, vspan.y0, vspan.y1], [6.0, 6.0, 0.0, 1.0])
+    assert vspan.line.color == "#008000"
+    assert vspan.line.width == 3.0
+    path_warnings = [w for w in recwarn if "path object" in str(w.message)]
+    assert path_warnings == []
+
+
+def test_rotated_zero_height_blended_rectangle_warns_and_does_not_convert():
+    """A rotated zero-height Rectangle in a blended transform forms a diagonal
+    segment, so it still warns and is not converted to a span shape."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    ax.add_patch(
+        mpatches.Rectangle(
+            (0.2, 4), 0.5, 0, angle=30, transform=ax.get_yaxis_transform(), color="red"
+        )
+    )
+
+    with pytest.warns(UserWarning, match="path object"):
+        plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.shapes) == 0
