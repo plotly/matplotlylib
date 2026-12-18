@@ -963,7 +963,7 @@ class PlotlyRenderer(Renderer):
         transform."""
         if self.current_is_polar:
             return False
-        if not isinstance(props["mplobj"], (mpatches.Rectangle, mpatches.Polygon)):
+        if not isinstance(props["mplobj"], mpatches.Rectangle):
             return False
         if props["coordinates"] not in ("display", "axes", "data"):
             return False

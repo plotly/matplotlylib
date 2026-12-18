@@ -2248,3 +2248,34 @@ def test_unclipped_spans_preserve_out_of_bounds_axes_fractions():
     assert np.allclose([hspan.x0, hspan.x1], [-0.3, 1.4])
     assert vspan.yref == "y domain"
     assert np.allclose([vspan.y0, vspan.y1], [-0.2, 1.3])
+
+
+@pytest.mark.parametrize(
+    "make_polygon",
+    [
+        lambda ax: mpatches.Polygon(
+            [[2, 0.1], [8, 0.9], [2, 0.9], [8, 0.1]],
+            transform=ax.get_xaxis_transform(),
+            color="purple",
+        ),
+        lambda ax: mpatches.Polygon(
+            [[0.15, 2], [0.85, 2], [0.85, 4], [0.15, 4]],
+            closed=False,
+            fill=False,
+            edgecolor="red",
+            transform=ax.get_yaxis_transform(),
+        ),
+    ],
+    ids=["bowtie", "open_u"],
+)
+def test_blended_polygons_warn_and_do_not_convert_to_spans(make_polygon):
+    """Non-Rectangle Polygon patches in blended axes/data transforms warn and
+    are not misclassified as reference span rectangles."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    ax.add_patch(make_polygon(ax))
+
+    with pytest.warns(UserWarning, match="path object"):
+        plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.shapes) == 0
