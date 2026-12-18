@@ -409,11 +409,6 @@ class PlotlyRenderer(Renderer):
                 mcolors.to_rgba(axis_obj._axinfo["grid"]["color"])
             )
             ticklabels = axis_obj.get_ticklabels()
-            tick_color = (
-                _export_color(mcolors.to_rgba(ticklabels[0].get_color()))
-                if ticklabels
-                else None
-            )
             fc = axis_obj.pane.get_facecolor()
             alpha = fc[3]
             show_bg = axis_obj.pane.get_visible() and alpha > 0.0
@@ -451,8 +446,11 @@ class PlotlyRenderer(Renderer):
             else:
                 # plotly.js defaults unset 3D scene axis titles to "x", "y", "z"
                 d["title"] = dict(text="")
-            if tick_color:
-                d["tickfont"] = dict(color=tick_color)
+            if ticklabels:
+                d["tickfont"] = dict(
+                    size=ticklabels[0].get_fontsize(),
+                    color=_export_color(mcolors.to_rgba(ticklabels[0].get_color())),
+                )
             locator = axis_obj.get_major_locator()
             formatter = axis_obj.get_major_formatter()
             if not any(t.get_visible() and t.get_text() for t in ticklabels):

@@ -2590,3 +2590,18 @@ def test_plot3d_hidden_tick_labels():
     assert scene.yaxis.showticklabels is False
     assert scene.zaxis.showticklabels is False
     assert scene.zaxis.tickvals == ()
+
+
+def test_plot3d_tick_font_size():
+    """3D scene axes export the tick label font size from tick_params."""
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    ax.plot([0, 1], [0, 1], [0, 1])
+    ax.tick_params(axis="x", labelsize=12)
+    ax.tick_params(axis="y", labelsize=18)
+    ax.tick_params(axis="z", labelsize=14)
+
+    scene = mpl_to_plotly(fig).layout.scene
+    assert scene.xaxis.tickfont.size == 12
+    assert scene.yaxis.tickfont.size == 18
+    assert scene.zaxis.tickfont.size == 14
