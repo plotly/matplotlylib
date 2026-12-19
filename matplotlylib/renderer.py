@@ -13,6 +13,7 @@ import warnings
 import matplotlib.patches as mpatches
 from matplotlib import lines as mlines
 from matplotlib import transforms
+import matplotlib.collections as mcollections
 import numpy as np
 import plotly.graph_objs as go
 from matplotlylib.mplexporter import Renderer
@@ -954,7 +955,17 @@ class PlotlyRenderer(Renderer):
 
         """
         self.msg += "    Attempting to draw a path collection\n"
-        if props["offset_coordinates"] == "data":
+        mplobj = props["mplobj"]
+        if (
+            isinstance(mplobj, mcollections.PolyCollection)
+            and len(props["paths"]) == 1
+            and isinstance(
+                mplobj.get_offset_transform(), transforms.AffineDeltaTransform
+            )
+        ):
+            self.msg += "    Drawing a hexbin as hexagon polygons\n"
+            self._draw_hexbin(props)
+        elif props["offset_coordinates"] == "data":
             markerstyle = mpltools.get_markerstyle_from_collection(props)
             scatter_props = {
                 "coordinates": "data",
@@ -980,6 +991,67 @@ class PlotlyRenderer(Renderer):
                 "world. I totally don't know what to do with "
                 "it yet! Plotly can only import path "
                 "collections linked to 'data' coordinates"
+            )
+
+    def _draw_hexbin(self, props):
+        """Draw a hexbin PolyCollection as filled hexagon polygons.
+
+        A hexbin is a single hexagon path stamped at every bin offset with a
+        per-bin face color. Each bin converts to that hexagon at its offset,
+        in data coordinates, and bins with the same style share one filled
+        trace with their hexagons separated by None."""
+        mplobj = props["mplobj"]
+        if not mplobj.get_visible():
+            self.msg += "    Hexbin is hidden, not drawing\n"
+            return
+        offsets = mplobj.get_offsets()
+        if len(offsets) == 0:
+            return
+        transData = self.current_mpl_ax.transData
+        facecolors = mpltools.convert_rgba_array(props["styles"]["facecolor"])
+        edgecolors = props["styles"]["edgecolor"]
+        if len(edgecolors):
+            edgecolors = mpltools.convert_rgba_array(edgecolors)
+            linewidths = mpltools.convert_linewidth_array(props["styles"]["linewidth"])
+            linestyles = props["styles"].get("linestyle")
+        else:
+            edgecolors = None
+            linewidths = 0
+            linestyles = None
+        hexagon = transData.transform(mplobj.get_paths()[0].vertices)
+        # the offset transform maps the offsets (log10 values on log axes)
+        # to pixel displacements of the hexagon
+        displacements = mplobj.get_offset_transform().transform(offsets)
+
+        groups = {}
+        for i, displacement in enumerate(displacements):
+            vertices = transData.inverted().transform(hexagon + displacement)
+            style = (
+                _per_path(facecolors, i, "rgba(0,0,0,0)"),
+                _per_path(edgecolors, i, "rgba(0,0,0,0)"),
+                _per_path(linewidths, i, 0),
+                _convert_collection_dash(_per_path(linestyles, i, None)),
+            )
+            xs, ys = groups.setdefault(style, ([], []))
+            if xs:
+                xs.append(None)
+                ys.append(None)
+            xs.extend(self._convert_x_dates(vertices[:, 0]))
+            ys.extend(vertices[:, 1])
+
+        for (facecolor, edgecolor, linewidth, dash), (xs, ys) in groups.items():
+            self.plotly_fig.add_trace(
+                go.Scatter(
+                    x=xs,
+                    y=ys,
+                    mode="lines",
+                    fill="toself",
+                    fillcolor=facecolor,
+                    line=go.scatter.Line(color=edgecolor, width=linewidth, dash=dash),
+                    showlegend=False,
+                    xaxis="x{0}".format(self.axis_ct),
+                    yaxis="y{0}".format(self.axis_ct),
+                )
             )
 
     def _draw_line_collection(self, props):

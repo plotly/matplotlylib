@@ -1927,3 +1927,299 @@ def test_polar_rorigin_at_rmin_keeps_no_hole(rmin):
     plotly_fig = mpl_to_plotly(fig)
 
     assert plotly_fig.layout.polar.hole is None
+
+
+def _hexbin_polygons(plotly_fig):
+    """The hexagons of the plotly traces as (fillcolor, vertices) pairs, one
+    per None-separated subpath."""
+    polygons = []
+    for trace in plotly_fig.data:
+        xs = list(trace.x) + [None]
+        ys = list(trace.y) + [None]
+        vertices = []
+        for vx, vy in zip(xs, ys):
+            if vx is None:
+                polygons.append((trace.fillcolor, np.array(vertices, dtype=float)))
+                vertices = []
+            else:
+                vertices.append((vx, vy))
+    return polygons
+
+
+def _expected_hexbin_polygons(hb, xlog=False, ylog=False):
+    """The matplotlib hexagons in data coordinates: the hexagon path moved by
+    each bin offset, which is a log10 value on log axes."""
+    path = hb.get_paths()[0].vertices
+    expected = []
+    for ox, oy in hb.get_offsets():
+        x = path[:, 0] * 10**ox if xlog else path[:, 0] + ox
+        y = path[:, 1] * 10**oy if ylog else path[:, 1] + oy
+        expected.append(np.column_stack([x, y]))
+    return expected
+
+
+def test_hexbin_converts():
+    """Hexbin plots convert to filled scatter traces with one closed hexagon
+    per bin."""
+    x = np.random.randn(2000)
+    y = np.random.randn(2000)
+    fig, ax = plt.subplots()
+    hb = ax.hexbin(x, y)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    for trace in plotly_fig.data:
+        assert trace.type == "scatter"
+        assert trace.mode == "lines"
+        assert trace.fill == "toself"
+    polygons = _hexbin_polygons(plotly_fig)
+    assert len(polygons) == hb.get_offsets().shape[0]
+    for _, vertices in polygons:
+        assert len(vertices) == 7
+        assert np.allclose(vertices[0], vertices[-1])
+
+
+@pytest.mark.parametrize("gridsize", [10, (30, 5), (5, 30)])
+def test_hexbin_polygons_match_the_hexagons(gridsize):
+    """Each bin converts to the matplotlib hexagon at its offset, filled with
+    the bin color."""
+    rng = np.random.default_rng(0)
+    fig, ax = plt.subplots()
+    hb = ax.hexbin(
+        rng.standard_normal(500), rng.standard_normal(500), gridsize=gridsize
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    colors = [
+        "rgba({},{},{},{})".format(*(int(c * 255) for c in rgba[:3]), rgba[3])
+        for rgba in hb.get_facecolors()
+    ]
+    actual = sorted(
+        (color, tuple(np.round(vertices, 9).ravel()))
+        for color, vertices in _hexbin_polygons(plotly_fig)
+    )
+    expected = sorted(
+        (color, tuple(np.round(vertices, 9).ravel()))
+        for color, vertices in zip(colors, _expected_hexbin_polygons(hb))
+    )
+    assert actual == expected
+
+
+def test_hexbin_traces_group_bins_by_color():
+    """Bins with the same color share one trace."""
+    rng = np.random.default_rng(0)
+    fig, ax = plt.subplots()
+    hb = ax.hexbin(rng.standard_normal(500), rng.standard_normal(500), gridsize=10)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    n_colors = len(np.unique(hb.get_facecolors(), axis=0))
+    assert len(plotly_fig.data) == n_colors
+    assert len({trace.fillcolor for trace in plotly_fig.data}) == n_colors
+
+
+@pytest.mark.parametrize("scale", ["xscale", "yscale"])
+def test_hexbin_log_axis_polygons_match_the_hexagons(scale):
+    """On log axes matplotlib keeps hexbin offsets as log10 values; the
+    hexagons convert to their data coordinates."""
+    rng = np.random.default_rng(0)
+    x = 10 ** rng.uniform(0, 3, 500)
+    y = 10 ** rng.uniform(0, 3, 500)
+    fig, ax = plt.subplots()
+    hb = ax.hexbin(x, y, gridsize=8, **{scale: "log"})
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    expected = _expected_hexbin_polygons(
+        hb, xlog=scale == "xscale", ylog=scale == "yscale"
+    )
+    actual = [vertices for _, vertices in _hexbin_polygons(plotly_fig)]
+    assert len(actual) == len(expected)
+
+    def center(vertices):
+        return tuple(np.round(vertices[:-1].mean(axis=0), 6))
+
+    for a, e in zip(sorted(actual, key=center), sorted(expected, key=center)):
+        assert np.allclose(a, e, rtol=1e-9)
+
+
+def test_hexbin_polygons_keep_the_hexagon_edges():
+    """Hexbin polygons are outlined with the hexagon edge colors and widths."""
+    rng = np.random.default_rng(0)
+    fig, ax = plt.subplots()
+    ax.hexbin(
+        rng.standard_normal(500),
+        rng.standard_normal(500),
+        gridsize=5,
+        edgecolors="red",
+        linewidths=2,
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    for trace in plotly_fig.data:
+        assert trace.line.color == "rgba(255,0,0,1.0)"
+        assert trace.line.width == 2
+
+
+def test_hexbin_polygons_without_edges_have_no_outline():
+    """Hexbins with edgecolors="none" convert to polygons without outlines."""
+    rng = np.random.default_rng(0)
+    fig, ax = plt.subplots()
+    ax.hexbin(
+        rng.standard_normal(500),
+        rng.standard_normal(500),
+        gridsize=5,
+        edgecolors="none",
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    for trace in plotly_fig.data:
+        assert trace.line.width == 0
+
+
+@pytest.mark.parametrize("scale", [None, "xscale", "yscale"])
+def test_hexbin_single_bin_matches_the_hexagon(scale, recwarn):
+    """A hexbin filtered down to a single bin (e.g. via mincnt) still converts
+    to that hexagon at its offset on both linear and log axes."""
+    kwargs = {"gridsize": 5, "mincnt": 10}
+    if scale is not None:
+        kwargs[scale] = "log"
+    x = np.concatenate([[1.0], np.full(50, 10.0)])
+    y = np.concatenate([[1.0], np.full(50, 20.0)])
+    fig, ax = plt.subplots()
+    hb = ax.hexbin(x, y, **kwargs)
+    assert hb.get_offsets().shape[0] == 1
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert not any("out of this world" in str(w.message) for w in recwarn)
+    polygons = _hexbin_polygons(plotly_fig)
+    expected = _expected_hexbin_polygons(
+        hb, xlog=scale == "xscale", ylog=scale == "yscale"
+    )
+    assert len(polygons) == 1
+    fillcolor, vertices = polygons[0]
+    rgba = hb.get_facecolors()[0]
+    assert fillcolor == "rgba({},{},{},{})".format(
+        *(int(c * 255) for c in rgba[:3]), rgba[3]
+    )
+    assert np.allclose(vertices, expected[0], rtol=1e-9)
+
+
+@pytest.mark.parametrize("scale", [None, "xscale", "yscale"])
+def test_hexbin_zero_bins_draws_nothing(scale, recwarn):
+    """A hexbin whose mincnt leaves zero bins produces no traces and no
+    path-collection warning."""
+    rng = np.random.default_rng(0)
+    x = 10 ** rng.uniform(0, 3, 200)
+    y = 10 ** rng.uniform(0, 3, 200)
+    kwargs = {"gridsize": 5, "mincnt": 1000}
+    if scale is not None:
+        kwargs[scale] = "log"
+    fig, ax = plt.subplots()
+    hb = ax.hexbin(x, y, **kwargs)
+    assert hb.get_offsets().shape[0] == 0
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert not any("out of this world" in str(w.message) for w in recwarn)
+    assert len(plotly_fig.data) == 0
+
+
+def test_hexbin_date_xaxis():
+    """Hexbins on a date x-axis export date strings, not raw matplotlib date
+    numbers, including across None-separated bins."""
+    rng = np.random.default_rng(0)
+    dates = [
+        datetime.datetime(2023, 1, 1) + datetime.timedelta(days=float(d))
+        for d in rng.uniform(0, 30, 500)
+    ]
+    y = rng.standard_normal(500)
+    fig, ax = plt.subplots()
+    hb = ax.hexbin(mdates.date2num(dates), y, gridsize=6)
+    ax.xaxis_date()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.xaxis.type == "date"
+    assert len(plotly_fig.data) >= 1
+    assert any(None in trace.x for trace in plotly_fig.data)
+    all_xs = [x for trace in plotly_fig.data for x in trace.x if x is not None]
+    assert len(all_xs) == hb.get_offsets().shape[0] * 7
+    assert all(isinstance(x, str) for x in all_xs)
+    parsed = [datetime.datetime.fromisoformat(x) for x in all_xs]
+    assert min(parsed) >= datetime.datetime(2022, 12, 20)
+    assert max(parsed) <= datetime.datetime(2023, 2, 10)
+
+
+@pytest.mark.parametrize("hide_after_draw", [False, True])
+def test_hidden_hexbin_is_skipped(hide_after_draw):
+    """Hidden hexbins (visible=False at creation or via set_visible(False)
+    after drawing) are not exported."""
+    rng = np.random.default_rng(0)
+    x, y = rng.standard_normal(500), rng.standard_normal(500)
+    fig, ax = plt.subplots()
+    if hide_after_draw:
+        hb = ax.hexbin(x, y, gridsize=6)
+        fig.canvas.draw()
+        hb.set_visible(False)
+    else:
+        ax.hexbin(x, y, gridsize=6, visible=False)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 0
+
+
+@pytest.mark.parametrize(
+    "linestyle, expected_dash",
+    [
+        ("-", "solid"),
+        ("--", "7.4px,3.2px"),
+        (":", "2px,3.3px"),
+        ("-.", "12.8px,3.2px,2px,3.2px"),
+        ((0, (5, 2, 1, 2)), "10px,4px,2px,4px"),
+    ],
+)
+def test_hexbin_polygons_keep_edge_linestyles(linestyle, expected_dash):
+    """Hexbin outlines export their matplotlib dash pattern scaled by line width."""
+    rng = np.random.default_rng(0)
+    fig, ax = plt.subplots()
+    ax.hexbin(
+        rng.standard_normal(500),
+        rng.standard_normal(500),
+        gridsize=5,
+        edgecolors="white",
+        linewidths=2,
+        linestyles=linestyle,
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) >= 1
+    for trace in plotly_fig.data:
+        assert trace.line.dash == expected_dash
+
+
+def test_hexbin_polygons_group_by_cycled_edge_linestyles():
+    """Per-bin cycled edge linestyles are preserved and split into separate traces."""
+    rng = np.random.default_rng(0)
+    fig, ax = plt.subplots()
+    ax.hexbin(
+        rng.standard_normal(500),
+        rng.standard_normal(500),
+        gridsize=5,
+        edgecolors="white",
+        linewidths=2,
+        linestyles=["--", ":"],
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert {trace.line.dash for trace in plotly_fig.data} == {
+        "7.4px,3.2px",
+        "2px,3.3px",
+    }
