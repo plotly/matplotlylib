@@ -985,6 +985,10 @@ class PlotlyRenderer(Renderer):
     def _draw_line_collection(self, props):
         """Draw a path collection without face colors (e.g. contour lines)
         as plain lines, grouping consecutive same-style paths into single traces."""
+        if self.current_is_polar:
+            self.msg += "    Line collection on polar axes, not drawing\n"
+            warnings.warn("Line collections on polar axes are not converted. Ignoring.")
+            return
         edgecolors = mpltools.convert_rgba_array(props["styles"]["edgecolor"])
         linewidths = mpltools.convert_linewidth_array(props["styles"]["linewidth"])
         linestyles = props["styles"].get("linestyle")
