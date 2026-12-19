@@ -732,12 +732,7 @@ class PlotlyRenderer(Renderer):
         if props["coordinates"] == "data":
             label, showlegend = _legend_label(props["label"])
             if self.current_is_polar:
-                if (
-                    props["linestyle"] is None
-                    and props["markerstyle"] is not None
-                    and props["markerstyle"]["marker"] in ("_", "|")
-                    and props["markerstyle"].get("markerpath") is not None
-                ):
+                if self._is_polar_cap(props):
                     # error bar caps: marker paths drawn in display space
                     for xy_pair in props["data"]:
                         self._draw_polar_cap(
@@ -1179,6 +1174,27 @@ class PlotlyRenderer(Renderer):
                     showlegend=False,
                 )
             )
+
+    @staticmethod
+    def _is_polar_cap(props):
+        """Return True when `props` represents a rotated polar error bar cap.
+
+        matplotlib draws polar error bar caps as marker-only Line2D objects
+        with a '_' or '|' marker carrying a per-cap rotation in its
+        MarkerStyle user transform. Regular marker-only plots using '|' or
+        '_' and PathCollection scatter plots have no user transform (or
+        markerpath) and export as normal marker traces.
+        """
+        markerstyle = props["markerstyle"]
+        if (
+            props["linestyle"] is not None
+            or markerstyle is None
+            or markerstyle["marker"] not in ("_", "|")
+            or markerstyle.get("markerpath") is None
+        ):
+            return False
+        marker = getattr(props.get("mplobj"), "_marker", None)
+        return marker is not None and marker.get_user_transform() is not None
 
     def _polar_display_to_data(self, ax, display_points):
         """Convert display coordinates to polar (theta, r) data coordinates.

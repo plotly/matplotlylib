@@ -1466,6 +1466,30 @@ def test_polar_line_collection_applies_blended_and_composite_transforms():
     assert np.allclose(affine_trace.r, [50.0, 80.0])
 
 
+@pytest.mark.parametrize("marker", ["|", "_"])
+def test_polar_plot_pipe_and_underscore_markers_keep_single_trace_and_legend(marker):
+    """Regular polar marker-only plots with '|' or '_' export as a single
+    marker trace that keeps its legend label instead of being split as error
+    bar caps."""
+    theta = [0.5, 1.5, 2.5, 3.5]
+    r = [0.4, 0.6, 0.8, 0.5]
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.plot(theta, r, marker, markersize=14, color="purple", label="Tick markers")
+    ax.legend()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.showlegend is True
+    assert len(plotly_fig.data) == 1
+    trace = plotly_fig.data[0]
+    assert trace.type == "scatterpolar"
+    assert trace.mode == "markers"
+    assert trace.name == "Tick markers"
+    assert trace.showlegend is not False
+    assert np.allclose(trace.theta, np.degrees(theta))
+    assert np.allclose(trace.r, r)
+
+
 def test_cartesian_grid_with_tuple_color():
     """Cartesian axes with tuple grid colors convert successfully."""
     fig, ax = plt.subplots()
