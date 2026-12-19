@@ -209,7 +209,6 @@ def test_legend():
 
 
 def test_legend_dots():
-    raise SkipTest("This works visually so skipping for now")
     fig, ax = plt.subplots()
     ax.plot([1, 2, 3], label='label')
     ax.plot([2, 2, 2], 'o', label='dots')
@@ -221,11 +220,11 @@ def test_legend_dots():
                          draw line with 3 points
                          draw 3 markers
                          opening legend
-                         draw line with 2 points
+                         draw line with 3 points
                          draw text 'label' None
-                         draw 2 markers
+                         draw 3 markers
                          draw text 'dots' None
-                         draw path with 4 vertices
+                         draw path with 13 vertices
                          closing legend
                          closing axes
                          closing figure
