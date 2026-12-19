@@ -1169,6 +1169,27 @@ class PlotlyRenderer(Renderer):
                 )
             )
 
+    def _polar_display_to_data(self, ax, display_points):
+        """Convert display coordinates to polar (theta, r) data coordinates.
+
+        matplotlib's InvertedPolarTransform adds the unscaled rorigin in
+        scaled space and multiplies by rsign after adding rorigin, which
+        displaces points on log and inverted radial axes. Inverting each
+        stage of ax.transData directly preserves the exact data coordinates.
+        """
+        xy = (
+            (ax.transProjectionAffine + ax.transWedge + ax.transAxes)
+            .inverted()
+            .transform(display_points)
+        )
+        x, y = xy[..., 0], xy[..., 1]
+        r_eff = np.hypot(x, y)
+        theta_shifted = np.arctan2(y, x) % (2 * np.pi)
+        rorigin_scaled = ax.transScale.transform((0.0, ax.get_rorigin()))[1]
+        r_scaled = r_eff * ax.get_rsign() + rorigin_scaled
+        polar_scaled = np.stack([theta_shifted, r_scaled], axis=-1)
+        return (ax.transScale + ax.transShift).inverted().transform(polar_scaled)
+
     def _draw_polar_cap(self, props, xy_pair, color, width):
         """Draw an error-bar cap as a short scatterpolar line trace.
 
@@ -1180,16 +1201,15 @@ class PlotlyRenderer(Renderer):
         ax = self.current_mpl_ax
         display_point = ax.transData.transform(xy_pair)
         px_per_point = ax.figure.dpi / 72
-        verts = [
-            ax.transData.inverted().transform(
-                display_point + px_per_point * np.array([vx, -vy])
-            )
-            for vx, vy in props["markerstyle"]["markerpath"][0]
-        ]
+        offsets = np.asarray(props["markerstyle"]["markerpath"][0], dtype=float)
+        display_verts = display_point + px_per_point * np.column_stack(
+            [offsets[:, 0], -offsets[:, 1]]
+        )
+        verts = self._polar_display_to_data(ax, display_verts)
         self.plotly_fig.add_trace(
             go.Scatterpolar(
-                theta=np.degrees([v[0] for v in verts]),
-                r=[v[1] for v in verts],
+                theta=np.degrees(verts[:, 0]),
+                r=verts[:, 1],
                 mode="lines",
                 line=go.scatterpolar.Line(color=color, width=width),
                 subplot=self.current_polar_subplot,

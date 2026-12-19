@@ -1357,6 +1357,43 @@ def test_polar_scatter_line_markers_convert(marker):
     assert np.allclose(trace.r, r)
 
 
+@pytest.mark.parametrize(
+    "rscale, rlim, rorigin",
+    [
+        ("log", None, None),
+        ("log", (1, 100), None),
+        ("log", (1, 100), 0.1),
+        ("linear", (100, 0), None),
+        ("log", (100, 1), None),
+    ],
+)
+def test_polar_errorbar_caps_on_log_and_inverted_radial_axes(rscale, rlim, rorigin):
+    """Polar error bar caps land at the error bar endpoints with the expected
+    display length on log radial scales (with or without a hole) and inverted
+    radial axes."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.set_rscale(rscale)
+    capsize = 8
+    ax.errorbar([0.5], [10.0], xerr=0.25, yerr=4.0, capsize=capsize, fmt="none")
+    if rlim is not None:
+        ax.set_rlim(*rlim)
+    if rorigin is not None:
+        ax.set_rorigin(rorigin)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    # 4 caps (2 xerr + 2 yerr) followed by 1 xerr arc and 1 yerr radial segment
+    assert len(plotly_fig.data) == 6
+    expected_anchors = [(0.25, 10.0), (0.75, 10.0), (0.5, 6.0), (0.5, 14.0)]
+    expected_length = 2 * capsize * fig.dpi / 72
+    for cap, anchor in zip(plotly_fig.data[:4], expected_anchors):
+        ends = ax.transData.transform(np.column_stack([np.radians(cap.theta), cap.r]))
+        midpoint = ends.mean(axis=0)
+        expected_mid = ax.transData.transform(anchor)
+        assert np.allclose(midpoint, expected_mid)
+        assert np.isclose(np.hypot(*(ends[1] - ends[0])), expected_length)
+
+
 def test_cartesian_grid_with_tuple_color():
     """Cartesian axes with tuple grid colors convert successfully."""
     fig, ax = plt.subplots()
