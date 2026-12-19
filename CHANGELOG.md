@@ -9,6 +9,7 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 - Add support for converting matplotlib polar plots to plotly polar subplots in `mpl_to_plotly`, including lines, scatter plots, and filled polygons, theta direction, rotation, and limits, log radial scales, radial origins, and background, grid, and frame colors [[#4](https://github.com/plotly/matplotlylib/pull/4)]
 - Add support for converting matplotlib 3D line plots (`ax.plot` on `projection="3d"` axes) to scatter3d traces in `mpl_to_plotly`, with a plotly scene per 3D axes carrying the axis limits, labels, log scales, pane colors, box aspect and the camera view from `view_init` [[#9](https://github.com/plotly/matplotlylib/pull/9)]
 - Add support for converting matplotlib 3D bar charts (`ax.bar3d`) to mesh3d traces in `mpl_to_plotly`, keeping the per-bar and per-face colors, matplotlib's shading, alpha and edge colors [[#20](https://github.com/plotly/matplotlylib/pull/20)]
+- Add support for converting matplotlib 3D triangular surfaces (`ax.plot_trisurf`) to mesh3d traces in `mpl_to_plotly`, keeping the colormapped or shaded face colors, alpha and edge colors [[#22](https://github.com/plotly/matplotlylib/pull/22)]
 
 ## [0.2.0] - 2026-12-04
 

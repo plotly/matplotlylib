@@ -1270,10 +1270,10 @@ class PlotlyRenderer(Renderer):
         if self.current_is_3d and isinstance(
             props["mplobj"], mcollections.PolyCollection
         ):
-            if not self._draw_bar3d(props):
-                self.msg += "    3d path collection is not bar3d boxes, not drawing\n"
+            if not self._draw_bar3d(props) and not self._draw_trisurf3d(props):
+                self.msg += "    3d path collection is not bar3d boxes or trisurf, not drawing\n"
                 warnings.warn(
-                    "3d path collections other than bar3d are not "
+                    "3d path collections other than bar3d and trisurf are not "
                     "supported yet. Not drawing."
                 )
         elif self.current_is_3d:
@@ -1402,6 +1402,62 @@ class PlotlyRenderer(Renderer):
                     scene=self.current_3d_subplot,
                 )
             )
+
+    def _draw_trisurf3d(self, props):
+        """Draw a 3D triangular surface (e.g. plot_trisurf) as a mesh3d trace."""
+        mplobj = props["mplobj"]
+        faces, invalid = _poly3d_faces(mplobj)
+        if faces is None or len(faces) == 0 or faces.shape[1] != 3 or invalid.any():
+            return False
+
+        T = len(faces)
+        verts = faces.reshape(-1, 3)
+        i = np.arange(0, 3 * T, 3)
+        j = np.arange(1, 3 * T, 3)
+        k = np.arange(2, 3 * T, 3)
+
+        # _facecolor3d holds the (possibly shaded or colormapped) face colors
+        # with their alpha in the order of the faces; get_facecolors()
+        # returns them depth-sorted
+        fc = getattr(mplobj, "_facecolor3d", [])
+
+        if len(fc) == 0:
+            color = "blue"
+            facecolor_strs = None
+        elif len(fc) == 1:
+            color = _export_color(fc[0])
+            facecolor_strs = None
+        else:
+            color = None
+            facecolor_strs = [_export_color(fc[idx % len(fc)]) for idx in range(T)]
+
+        mesh_kwargs = {
+            "x": verts[:, 0],
+            "y": verts[:, 1],
+            "z": verts[:, 2],
+            "i": i,
+            "j": j,
+            "k": k,
+            "flatshading": True,
+            "lighting": dict(
+                ambient=1.0,
+                diffuse=0.0,
+                specular=0.0,
+                roughness=1.0,
+                fresnel=0.0,
+            ),
+            "scene": self.current_3d_subplot,
+        }
+        if facecolor_strs is not None:
+            mesh_kwargs["facecolor"] = facecolor_strs
+        else:
+            mesh_kwargs["color"] = color
+
+        self.plotly_fig.add_trace(go.Mesh3d(**mesh_kwargs))
+
+        self._draw_poly3d_edges(mplobj, faces)
+        self.msg += "    Heck yeah, I drew that 3d trisurf\n"
+        return True
 
     def _draw_line_collection(self, props):
         """Draw a path collection without face colors (e.g. contour lines)

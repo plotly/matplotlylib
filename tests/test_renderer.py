@@ -2336,6 +2336,133 @@ def test_bar3d_without_edges_has_only_mesh(kwargs):
     assert [t.type for t in plotly_fig.data] == ["mesh3d"]
 
 
+def test_trisurf3d_converts():
+    """3D triangular surface plots convert to mesh3d traces."""
+    np.random.seed(42)
+    x = np.random.rand(30)
+    y = np.random.rand(30)
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection="3d")
+    ax.plot_trisurf(x, y, x + y, color="cyan")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    traces = plotly_fig.data
+    assert len(traces) == 1
+    assert traces[0].type == "mesh3d"
+    assert len(traces[0].x) == len(traces[0].y) == len(traces[0].z)
+    assert len(traces[0].i) == len(traces[0].j) == len(traces[0].k)
+    assert len(traces[0].i) > 0
+
+
+def test_trisurf3d_cmap_converts():
+    """3D triangular surfaces with colormaps export per-face colors."""
+    np.random.seed(42)
+    x = np.random.rand(20)
+    y = np.random.rand(20)
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection="3d")
+    ax.plot_trisurf(x, y, x + y, cmap="viridis")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    traces = plotly_fig.data
+    assert len(traces) == 1
+    assert traces[0].type == "mesh3d"
+    assert traces[0].facecolor is not None
+    assert len(traces[0].facecolor) == len(traces[0].i)
+
+
+def test_trisurf3d_face_colors_follow_faces():
+    """trisurf3d face colors follow the trisurf3d face order."""
+    x = np.array([0, 1, 0, 1])
+    y = np.array([0, 0, 1, 1])
+    z = np.array([0, 0, 1, 1])
+    triangles = np.array([[0, 1, 2], [1, 3, 2]])
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection="3d")
+    ax.plot_trisurf(x, y, z, triangles=triangles, cmap="viridis")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    trace = plotly_fig.data[0]
+    fc = trace.facecolor
+    assert len(fc) == 2
+
+    def parse_rgb(c):
+        if c.startswith("#"):
+            return tuple(int(c[i : i + 2], 16) for i in (1, 3, 5))
+        return tuple(int(x) for x in c[5:-1].split(",")[:3])
+
+    c0 = parse_rgb(fc[0])
+    c1 = parse_rgb(fc[1])
+    # Face 1 is higher z than face 0; in viridis, higher value has higher green
+    assert c1[1] > c0[1]
+
+
+def test_trisurf3d_scene_ranges_follow_axes_limits():
+    """Scene axis ranges of a trisurf plot are the matplotlib axes limits,
+    in log10 units on a log axis."""
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection="3d")
+    ax.plot_trisurf([0, 2, 0, 2], [0, 0, 2, 2], [1, 10, 100, 1000])
+    ax.set_zscale("log")
+    ax.set_xlim(0, 1)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    scene = plotly_fig.layout.scene
+    assert scene.zaxis.type == "log"
+    np.testing.assert_allclose(scene.zaxis.range, np.log10(ax.get_zlim()))
+    np.testing.assert_allclose(scene.xaxis.range, [0, 1])
+    np.testing.assert_allclose(scene.yaxis.range, ax.get_ylim())
+
+
+def test_trisurf3d_cmap_face_colors_keep_alpha():
+    """Colormapped trisurf3d face colors carry the surface alpha."""
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection="3d")
+    ax.plot_trisurf([0, 1, 0, 1], [0, 0, 1, 1], [0, 1, 2, 3], cmap="viridis", alpha=0.4)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    facecolors = plotly_fig.data[0].facecolor
+    assert len(facecolors) == 2
+    alphas = [float(c[c.rindex(",") + 1 : -1]) for c in facecolors]
+    assert all(c.startswith("rgba(") for c in facecolors)
+    assert alphas == [0.4, 0.4]
+
+
+def test_trisurf3d_edges_follow_edge_style():
+    """trisurf3d edges convert to a scatter3d outline with the edge color and
+    line width, hidden from the legend."""
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection="3d")
+    ax.plot_trisurf(
+        [0, 1, 0, 1],
+        [0, 0, 1, 1],
+        [0, 1, 2, 3],
+        color="w",
+        edgecolor="red",
+        linewidth=3,
+        shade=False,
+    )
+    ax.plot([0, 1], [0, 1], [0, 1], label="line")
+    ax.legend()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    line, mesh, edges = plotly_fig.data
+    assert line.name == "line"
+    assert mesh.type == "mesh3d"
+    assert edges.type == "scatter3d"
+    assert edges.line.color == "rgba(255,0,0,1.0)"
+    assert edges.line.width == 3
+    assert edges.showlegend is False
+    # 2 triangles, each a closed loop of 4 points and a gap
+    assert len(edges.x) == 2 * 5
+
+
 def test_plot3d_axis_title_fonts():
     """3D axis titles export the font size and color of the axis labels."""
     fig = plt.figure()
