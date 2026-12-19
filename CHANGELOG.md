@@ -8,6 +8,9 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 - Add support for converting matplotlib fill polygons (`plt.fill`) and other patches in data coordinates (such as `Circle`, `Ellipse`, `Wedge`, `Rectangle`, and `PathPatch`) to filled scatter traces in `mpl_to_plotly`, with closed outlines that keep the edge color, width, and line style; those without a face color export as outlines, and hidden ones are skipped [[#5](https://github.com/plotly/matplotlylib/pull/5)]
 - Add support for converting matplotlib polar plots to plotly polar subplots in `mpl_to_plotly`, including lines, scatter plots, and filled polygons, theta direction, rotation, and limits, log radial scales, radial origins, and background, grid, and frame colors [[#4](https://github.com/plotly/matplotlylib/pull/4)]
 
+### Fixed
+- Fix subplot positioning in `mpl_to_plotly` for axes inside `SubFigure`s (including nested subfigures, `twinx`, polar subplots, and `constrained_layout`), export child `inset_axes` while skipping `SecondaryAxis`, skip hidden axes and hidden `SubFigure`s (including `ImageGrid`/`AxesGrid` hidden `CbarAxes`), and clamp Plotly domains to `[0, 1]` and margins to `>= 0` [[#26](https://github.com/plotly/matplotlylib/pull/26)]
+
 ## [0.2.0] - 2026-12-04
 
 matplotlylib 0.1.0 was the original standalone converter, released in 2014. The converter then moved into plotly.py as `plotly.tools.mpl_to_plotly`, where all later development happened. This release moves it back into its own package, with the same conversion as plotly 7.2.0 apart from the fix below. For the changes between 0.1.0 and 0.2.0, see the [plotly.py changelog](https://github.com/plotly/plotly.py/blob/main/CHANGELOG.md).
