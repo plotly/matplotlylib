@@ -1490,6 +1490,54 @@ def test_polar_plot_pipe_and_underscore_markers_keep_single_trace_and_legend(mar
     assert np.allclose(trace.r, r)
 
 
+def test_polar_errorbar_and_line_collections_preserve_legend_labels():
+    """Labeled polar errorbar, vlines, hlines, and eventplot export one legend
+    entry per labeled artist, while unlabeled polar error bars stay hidden."""
+    import warnings
+
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.errorbar(
+        [0.5, 2.0], [0.5, 0.7], xerr=0.2, yerr=0.1, capsize=6, fmt="o", label="Sensor A"
+    )
+    ax.errorbar([1.2], [0.6], yerr=0.1, capsize=5, fmt="o")
+    ax.vlines([3.5, 4.5], 0.2, 0.8, colors="crimson", label="Events")
+    ax.hlines([0.4, 0.6], 0.2, 1.0, colors="navy", label="Chords")
+    ax.eventplot([5.0, 5.5], lineoffsets=0.5, linelengths=0.2, label="Spikes")
+    ax.legend()
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.showlegend is True
+    legend_names = [t.name for t in plotly_fig.data if t.showlegend is not False]
+    assert legend_names == ["Sensor A", "Events", "Chords", "Spikes"]
+    assert not any("out of this world" in str(w.message) for w in caught)
+
+
+def test_polar_errorbar_fmt_none_preserves_legend_label():
+    """A labeled polar errorbar with fmt='none' attaches its legend label to
+    its first bar segment trace only."""
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.errorbar(
+        [0.5, 2.0],
+        [0.5, 0.7],
+        xerr=0.2,
+        yerr=0.1,
+        capsize=5,
+        fmt="none",
+        label="Bars only",
+    )
+    ax.legend()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.showlegend is True
+    legend_traces = [t for t in plotly_fig.data if t.showlegend is not False]
+    assert len(legend_traces) == 1
+    assert legend_traces[0].name == "Bars only"
+
+
 def test_cartesian_grid_with_tuple_color():
     """Cartesian axes with tuple grid colors convert successfully."""
     fig, ax = plt.subplots()

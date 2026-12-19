@@ -730,7 +730,9 @@ class PlotlyRenderer(Renderer):
                     ),
                 )
         if props["coordinates"] == "data":
-            label, showlegend = _legend_label(props["label"])
+            label, showlegend = _legend_label(
+                self._artist_label(props.get("mplobj"), props["label"])
+            )
             if self.current_is_polar:
                 if self._is_polar_cap(props):
                     # error bar caps: marker paths drawn in display space
@@ -750,6 +752,7 @@ class PlotlyRenderer(Renderer):
                     go.Scatterpolar(
                         mode=mode,
                         name=label,
+                        showlegend=showlegend,
                         theta=np.degrees([xy_pair[0] for xy_pair in props["data"]]),
                         r=[xy_pair[1] for xy_pair in props["data"]],
                         subplot=self.current_polar_subplot,
@@ -981,7 +984,7 @@ class PlotlyRenderer(Renderer):
             scatter_props = {
                 "coordinates": "data",
                 "data": props["offsets"],
-                "label": None,
+                "label": props["mplobj"].get_label(),
                 "markerstyle": markerstyle,
                 "linestyle": None,
             }
@@ -995,6 +998,9 @@ class PlotlyRenderer(Renderer):
             else:
                 self.msg += "    Drawing path collection as filled polygons\n"
                 self._draw_filled_path_collection(props)
+        elif self._processing_legend:
+            # dealing with legend graphical elements
+            self.msg += "    Using native legend\n"
         else:
             self.msg += "    Path collection not linked to 'data', not drawing\n"
             warnings.warn(
@@ -1117,6 +1123,26 @@ class PlotlyRenderer(Renderer):
             )
         )
 
+    def _artist_label(self, mplobj, fallback=None):
+        """Return the legend label for `mplobj`, falling back to its owning
+        ErrorbarContainer label when matplotlib leaves the inner artist
+        unlabeled (as it does for errorbar data lines and bar collections)."""
+        label = fallback
+        if label is None and mplobj is not None:
+            label = mplobj.get_label()
+        if _legend_label(label)[0] is not None:
+            return label
+        if self.current_mpl_ax is not None and mplobj is not None:
+            for container in self.current_mpl_ax.containers:
+                if container.__class__.__name__ != "ErrorbarContainer":
+                    continue
+                data_line, _caplines, barcols = container.lines
+                if mplobj is data_line or (
+                    data_line is None and barcols and mplobj is barcols[0]
+                ):
+                    return container.get_label()
+        return label
+
     def _draw_polar_line_collection(self, props):
         """Draw line collection segments (e.g. polar error bars) as lines.
 
@@ -1131,6 +1157,8 @@ class PlotlyRenderer(Renderer):
         linewidths = mpltools.convert_linewidth_array(props["styles"]["linewidth"])
         linestyles = props["styles"].get("linestyle")
         mpl_paths = props["mplobj"].get_paths()
+        label, showlegend = _legend_label(self._artist_label(props["mplobj"]))
+        legend_assigned = False
 
         for i, (verts, codes) in enumerate(props["paths"]):
             color = _per_path(edgecolors, i, "rgba(0,0,0,0)")
@@ -1162,16 +1190,19 @@ class PlotlyRenderer(Renderer):
                         r.append(p0[1] + fraction * (p1[1] - p0[1]))
             if not theta:
                 continue
+            trace_showlegend = showlegend if not legend_assigned else False
+            legend_assigned = True
             self.plotly_fig.add_trace(
                 go.Scatterpolar(
                     theta=theta,
                     r=r,
                     mode="lines",
+                    name=label if trace_showlegend is not False else None,
                     line=go.scatterpolar.Line(
                         color=_export_color(color), width=width, dash=dash
                     ),
                     subplot=self.current_polar_subplot,
-                    showlegend=False,
+                    showlegend=trace_showlegend,
                 )
             )
 
