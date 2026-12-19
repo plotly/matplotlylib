@@ -293,6 +293,7 @@ class Exporter(object):
         styles = {'linewidth': collection.get_linewidths(),
                   'facecolor': collection.get_facecolors(),
                   'edgecolor': collection.get_edgecolors(),
+                  'linestyle': collection.get_linestyle(),
                   'dasharray': utils.get_dasharray_list(collection),
                   'alpha': collection._alpha,
                   'zorder': collection.get_zorder()}
