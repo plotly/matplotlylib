@@ -283,13 +283,7 @@ class Exporter(object):
             # segments of line collections in polar data coordinates are
             # (theta, r) data, but _prepare_points reports display coordinates
             path_coords = "data"
-            processed_paths = [
-                (
-                    [tuple(pt) for pt in segment],
-                    ["M"] + ["L"] * (len(segment) - 1),
-                )
-                for segment in collection.get_segments()
-            ]
+            processed_paths = [utils.SVG_path(path) for path in collection.get_paths()]
 
         path_transforms = collection.get_transforms()
         try:

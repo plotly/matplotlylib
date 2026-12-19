@@ -1394,6 +1394,39 @@ def test_polar_errorbar_caps_on_log_and_inverted_radial_axes(rscale, rlim, rorig
         assert np.isclose(np.hypot(*(ends[1] - ends[0])), expected_length)
 
 
+def test_polar_line_collection_preserves_nan_gaps():
+    """Polar LineCollection segments split at NaN gaps with None separators
+    and skip empty/single-point segments without duplicating interior vertices."""
+    from matplotlib.collections import LineCollection
+
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    segments = [
+        [(0.2, 0.4), (0.8, 0.7), (np.nan, np.nan), (2.2, 0.4), (2.8, 0.7)],
+        [(0.0, 0.2), (1.0, 0.5), (2.0, 0.8)],
+        [(np.nan, np.nan), (np.nan, np.nan)],
+    ]
+    ax.add_collection(LineCollection(segments, colors="crimson"))
+    ax.set_ylim(0, 1)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    # All-NaN segment is skipped; first segment splits at None; polyline has 3 vertices
+    assert len(plotly_fig.data) == 2
+    gapped = plotly_fig.data[0]
+    assert gapped.theta[2] is None and gapped.r[2] is None
+    assert np.allclose(
+        [gapped.theta[0], gapped.theta[1], gapped.theta[3], gapped.theta[4]],
+        np.degrees([0.2, 0.8, 2.2, 2.8]),
+    )
+    assert np.allclose(
+        [gapped.r[0], gapped.r[1], gapped.r[3], gapped.r[4]],
+        [0.4, 0.7, 0.4, 0.7],
+    )
+    polyline = plotly_fig.data[1]
+    assert np.allclose(polyline.theta, np.degrees([0.0, 1.0, 2.0]))
+    assert np.allclose(polyline.r, [0.2, 0.5, 0.8])
+
+
 def test_cartesian_grid_with_tuple_color():
     """Cartesian axes with tuple grid colors convert successfully."""
     fig, ax = plt.subplots()
