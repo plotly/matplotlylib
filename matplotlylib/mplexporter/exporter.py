@@ -7,10 +7,11 @@ relevant pieces to a renderer.
 
 import warnings
 import io
+import numpy as np
 from . import utils
 
 import matplotlib
-from matplotlib import transforms
+from matplotlib import transforms, path as mpath
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 
 
@@ -55,7 +56,7 @@ class Exporter(object):
 
     @staticmethod
     def process_transform(
-        transform, ax=None, data=None, return_trans=False, force_trans=None
+        transform, ax=None, fig=None, data=None, return_trans=False, force_trans=None
     ):
         """Process the transform and convert data to figure or data coordinates
 
@@ -65,6 +66,8 @@ class Exporter(object):
             The transform applied to the data
         ax : matplotlib Axes object (optional)
             The axes the data is associated with
+        fig : matplotlib Figure object (optional)
+            The figure the data is associated with
         data : ndarray (optional)
             The array of data to be transformed.
         return_trans : bool (optional)
@@ -90,11 +93,20 @@ class Exporter(object):
             transform = force_trans
 
         code = "display"
+        fig_ref = ax.figure if ax is not None else fig
         if ax is not None:
             for c, trans in [
                 ("data", ax.transData),
                 ("axes", ax.transAxes),
                 ("figure", ax.figure.transFigure),
+                ("display", transforms.IdentityTransform()),
+            ]:
+                if transform.contains_branch(trans):
+                    code, transform = (c, transform - trans)
+                    break
+        elif fig_ref is not None:
+            for c, trans in [
+                ("figure", fig_ref.transFigure),
                 ("display", transforms.IdentityTransform()),
             ]:
                 if transform.contains_branch(trans):
@@ -115,6 +127,12 @@ class Exporter(object):
     def crawl_fig(self, fig):
         """Crawl the figure and process all axes"""
         with self.renderer.draw_figure(fig=fig, props=utils.get_figure_properties(fig)):
+            if getattr(fig, "_suptitle", None) is not None:
+                self.draw_figure_text(fig, fig._suptitle, text_type="suptitle")
+            for text in fig.texts:
+                if text is not getattr(fig, "_suptitle", None):
+                    self.draw_figure_text(fig, text)
+
             for ax in fig.axes:
                 self.crawl_ax(ax)
 
@@ -149,6 +167,23 @@ class Exporter(object):
                     if props["visible"]:
                         self.crawl_legend(ax, legend)
 
+    def draw_figure_text(self, fig, text, text_type=None):
+        """Process a figure-level matplotlib text object"""
+        content = text.get_text()
+        if content:
+            transform = text.get_transform()
+            position = text.get_position()
+            coords, position = self.process_transform(transform, None, fig, position)
+            style = utils.get_text_style(text)
+            self.renderer.draw_figure_text(
+                text=content,
+                position=position,
+                coordinates=coords,
+                text_type=text_type,
+                style=style,
+                mplobj=text,
+            )
+
     def crawl_legend(self, ax, legend):
         """
         Recursively look through objects in legend children
@@ -175,16 +210,16 @@ class Exporter(object):
                 elif isinstance(child, matplotlib.lines.Line2D):
                     self.draw_line(ax, child, force_trans=ax.transAxes)
                 elif isinstance(child, matplotlib.collections.Collection):
-                    self.draw_collection(ax, child, force_pathtrans=ax.transAxes)
+                    self.draw_collection(ax, child, force_offsettrans=ax.transAxes)
                 else:
-                    warnings.warn("Legend element %s not impemented" % child)
+                    warnings.warn("Legend element %s not implemented" % child)
             except NotImplementedError:
-                warnings.warn("Legend element %s not impemented" % child)
+                warnings.warn("Legend element %s not implemented" % child)
 
     def draw_line(self, ax, line, force_trans=None):
         """Process a matplotlib line and call renderer.draw_line"""
         coordinates, data = self.process_transform(
-            line.get_transform(), ax, line.get_xydata(), force_trans=force_trans
+            line.get_transform(), ax=ax, data=line.get_xydata(), force_trans=force_trans
         )
         linestyle = utils.get_line_style(line)
         if linestyle["dasharray"] is None and linestyle["drawstyle"] == "default":
@@ -213,7 +248,7 @@ class Exporter(object):
             transform = text.get_transform()
             position = text.get_position()
             coords, position = self.process_transform(
-                transform, ax, position, force_trans=force_trans
+                transform, ax=ax, data=position, force_trans=force_trans
             )
             style = utils.get_text_style(text)
             self.renderer.draw_text(
@@ -230,7 +265,7 @@ class Exporter(object):
         vertices, pathcodes = utils.SVG_path(patch.get_path())
         transform = patch.get_transform()
         coordinates, vertices = self.process_transform(
-            transform, ax, vertices, force_trans=force_trans
+            transform, ax=ax, data=vertices, force_trans=force_trans
         )
         linestyle = utils.get_path_style(patch, fill=patch.get_fill())
         self.renderer.draw_path(
@@ -245,29 +280,22 @@ class Exporter(object):
         self, ax, collection, force_pathtrans=None, force_offsettrans=None
     ):
         """Process a matplotlib collection and call renderer.draw_collection"""
-        (transform, transOffset, offsets, paths) = collection._prepare_points()
+        (transform, transOffset, offsets, paths) = prepare_points_for_collection(
+            collection, ax
+        )
 
         offset_coords, offsets = self.process_transform(
-            transOffset, ax, offsets, force_trans=force_offsettrans
+            transOffset, ax=ax, data=offsets, force_trans=force_offsettrans
         )
-        path_coords = self.process_transform(transform, ax, force_trans=force_pathtrans)
-
-        if (
-            ax.name == "polar"
-            and offset_coords != "data"
-            and force_offsettrans is None
-            and collection.get_offset_transform().contains_branch(ax.transData)
-        ):
-            # _prepare_points applies the non-affine polar projection to
-            # offsets placed by transData; get_offsets() holds them as
-            # (theta, r) data values.
-            offset_coords, offsets = "data", collection.get_offsets()
+        path_coords = self.process_transform(
+            transform, ax=ax, force_trans=force_pathtrans
+        )
 
         processed_paths = [utils.SVG_path(path) for path in paths]
         processed_paths = [
             (
                 self.process_transform(
-                    transform, ax, path[0], force_trans=force_pathtrans
+                    transform, ax=ax, data=path[0], force_trans=force_pathtrans
                 )[1],
                 path[1],
             )
@@ -288,18 +316,10 @@ class Exporter(object):
             "facecolor": collection.get_facecolors(),
             "edgecolor": collection.get_edgecolors(),
             "linestyle": collection.get_linestyle(),
+            "dasharray": utils.get_dasharray_list(collection),
             "alpha": collection._alpha,
             "zorder": collection.get_zorder(),
         }
-
-        # TODO: When matplotlib's minimum version is bumped to 3.8, this can be
-        # simplified since collection.get_offset_position no longer exists.
-        offset_dict = {"data": "before", "screen": "after"}
-        offset_order = (
-            offset_dict[collection.get_offset_position()]
-            if hasattr(collection, "get_offset_position")
-            else "after"
-        )
 
         self.renderer.draw_path_collection(
             paths=processed_paths,
@@ -307,7 +327,7 @@ class Exporter(object):
             path_transforms=path_transforms,
             offsets=offsets,
             offset_coordinates=offset_coords,
-            offset_order=offset_order,
+            offset_order="after",
             styles=styles,
             mplobj=collection,
         )
@@ -321,3 +341,52 @@ class Exporter(object):
             style={"alpha": image.get_alpha(), "zorder": image.get_zorder()},
             mplobj=image,
         )
+
+
+def prepare_points_for_collection(collection, ax):
+    # This code is based on matplotlib's mpl.collections._prepare_points.
+    # See: https://matplotlib.org/2.2.2/_modules/matplotlib/collections.html
+    #
+    # Our implementation differs in that we preserves data-space
+    # vertices/offsets whenever a non-affine ax.transData branch is involved
+    # (log scales, semilog, etc); that's the `contains_branch` test. As a
+    # result, fill_between, scatter, and other PathCollections on log axes
+    # export with pathcoordinates/offsetcoordinates == 'data', so the rendered
+    # polygons obey zooming/panning.
+    transform = collection.get_transform()
+    transOffset = collection.get_offset_transform()
+    offsets = collection.get_offsets()
+    paths = collection.get_paths()
+
+    if collection.have_units():
+        paths = []
+        for path in collection.get_paths():
+            vertices = path.vertices
+            xs, ys = vertices[:, 0], vertices[:, 1]
+            xs = collection.convert_xunits(xs)
+            ys = collection.convert_yunits(ys)
+            paths.append(mpath.Path(np.column_stack([xs, ys]), path.codes))
+
+        if offsets.size:
+            xs = collection.convert_xunits(offsets[:, 0])
+            ys = collection.convert_yunits(offsets[:, 1])
+            offsets = np.column_stack([xs, ys])
+
+    def contains_branch(tr):
+        return ax is not None and tr.contains_branch(ax.transData)
+
+    if not transform.is_affine and not contains_branch(transform):
+        paths = [transform.transform_path_non_affine(path) for path in paths]
+        transform = transform.get_affine()
+
+    if not transOffset.is_affine and not contains_branch(transOffset):
+        offsets = transOffset.transform_non_affine(offsets)
+        # This might have changed an ndarray into a masked array.
+        transOffset = transOffset.get_affine()
+
+    if isinstance(offsets, np.ma.MaskedArray):
+        offsets = offsets.filled(np.nan)
+        # Changing from a masked array to nan-filled ndarray
+        # is probably most efficient at this point.
+
+    return transform, transOffset, offsets, paths

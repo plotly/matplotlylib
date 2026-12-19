@@ -17,11 +17,15 @@ class Renderer(object):
 
     @staticmethod
     def ax_has_xgrid(ax):
-        return bool(ax and ax.xaxis._gridOnMajor and ax.yaxis.get_gridlines())
+        return bool(
+            ax and ax.xaxis.get_tick_params()["gridOn"] and ax.yaxis.get_gridlines()
+        )
 
     @staticmethod
     def ax_has_ygrid(ax):
-        return bool(ax and ax.yaxis._gridOnMajor and ax.yaxis.get_gridlines())
+        return bool(
+            ax and ax.yaxis.get_tick_params()["gridOn"] and ax.yaxis.get_gridlines()
+        )
 
     @property
     def current_ax_zoomable(self):
@@ -158,6 +162,12 @@ class Renderer(object):
         if markerstyle is not None:
             self.draw_markers(data, coordinates, markerstyle, label, mplobj)
 
+    def draw_figure_text(
+        self, text, position, coordinates, style, text_type=None, mplobj=None
+    ):
+        """Figure-level text; renderers that care can override."""
+        pass
+
     def draw_line(self, data, coordinates, style, label, mplobj=None):
         """
         Draw a line. By default, draw the line via the draw_path() command.
@@ -209,6 +219,10 @@ class Renderer(object):
         if np.size(facecolor) == 0:
             facecolor = ["none"]
 
+        dasharray = styles.get("dasharray", None)
+        if dasharray is None or np.size(dasharray) == 0:
+            dasharray = ["none"]
+
         elements = [
             paths,
             path_transforms,
@@ -216,6 +230,7 @@ class Renderer(object):
             edgecolor,
             styles["linewidth"],
             facecolor,
+            dasharray,
         ]
 
         it = itertools
@@ -276,7 +291,7 @@ class Renderer(object):
             raise NotImplementedError("offset before transform")
 
         for tup in self._iter_path_collection(paths, path_transforms, offsets, styles):
-            (path, path_transform, offset, ec, lw, fc) = tup
+            (path, path_transform, offset, ec, lw, fc, da) = tup
             vertices, pathcodes = path
             path_transform = transforms.Affine2D(path_transform)
             vertices = path_transform.transform(vertices)
@@ -287,7 +302,7 @@ class Renderer(object):
                 "edgecolor": utils.export_color(ec),
                 "facecolor": utils.export_color(fc),
                 "edgewidth": lw,
-                "dasharray": "10,0",
+                "dasharray": da,
                 "alpha": styles["alpha"],
                 "zorder": styles["zorder"],
             }

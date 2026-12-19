@@ -17,6 +17,7 @@ from matplotlib.path import Path
 from matplotlib.markers import MarkerStyle
 from matplotlib.transforms import Affine2D
 from matplotlib import ticker
+from .convertors import StrMethodTickFormatterConvertor
 
 
 def export_color(color):
@@ -53,6 +54,18 @@ LINESTYLES = _many_to_one(
 )
 
 
+def dasharray_from_linestyle(ls):
+    if ls is None:
+        return LINESTYLES["solid"]
+    if isinstance(ls, tuple) and len(ls) == 2:  # NOTE: No support for offset yet.
+        return ",".join(str(val) for val in ls[1]) if ls[1] else LINESTYLES["solid"]
+    dasharray = LINESTYLES.get(ls, "not found")
+    if dasharray == "not found":
+        warnings.warn(f"line style '{ls}' not understood: defaulting to solid")
+        dasharray = LINESTYLES["solid"]
+    return dasharray
+
+
 def get_dasharray(obj):
     """Get an SVG dash array for the given matplotlib linestyle
 
@@ -67,17 +80,27 @@ def get_dasharray(obj):
     dasharray : string
         The HTML/SVG dasharray code associated with the object.
     """
-    if obj.__dict__.get("_dashSeq", None) is not None:
-        return ",".join(map(str, obj._dashSeq))
+    if dashseq := getattr(obj, "_dashSeq", None):
+        return dasharray_from_linestyle(dashseq)
+
+    ls = obj.get_linestyle()
+    if isinstance(ls, (list, tuple)) and not isinstance(ls, str):
+        ls = ls[0] if len(ls) else None
+    return dasharray_from_linestyle(ls)
+
+
+def get_dasharray_list(collection):
+    """Return a list of SVG dash arrays for a matplotlib Collection"""
+    linestyles = None
+    if hasattr(collection, "get_dashes"):
+        linestyles = collection.get_dashes()
+    elif hasattr(collection, "get_linestyle"):
+        linestyles = collection.get_linestyle()
     else:
-        ls = obj.get_linestyle()
-        dasharray = LINESTYLES.get(ls, "not found")
-        if dasharray == "not found":
-            warnings.warn(
-                "line style '{0}' not understood: defaulting to solid line.".format(ls)
-            )
-            dasharray = LINESTYLES["solid"]
-        return dasharray
+        return None
+    if not isinstance(linestyles, (list, tuple)):
+        linestyles = [linestyles]
+    return [dasharray_from_linestyle(ls) for ls in linestyles]
 
 
 PATH_DICT = {
@@ -235,20 +258,46 @@ def get_axis_properties(axis):
 
     # Use tick values if appropriate
     locator = axis.get_major_locator()
-    props["nticks"] = len(locator())
-    if isinstance(locator, ticker.FixedLocator):
-        props["tickvalues"] = list(locator())
-    else:
-        props["tickvalues"] = None
+    tick_locs = list(locator())  # We'll use them later in some cases.
+    props["nticks"] = len(tick_locs)
+    props["tickvalues"] = (
+        tick_locs if isinstance(locator, ticker.FixedLocator) else None
+    )
 
     # Find tick formats
+    props["tickformat_formatter"] = ""
     formatter = axis.get_major_formatter()
     if isinstance(formatter, ticker.NullFormatter):
         props["tickformat"] = ""
+    elif isinstance(formatter, ticker.StrMethodFormatter):
+        convertor = StrMethodTickFormatterConvertor(formatter)
+        props["tickformat"] = convertor.output
+        props["tickformat_formatter"] = "str_method"
+    elif isinstance(formatter, ticker.PercentFormatter):
+        props["tickformat"] = {
+            "xmax": formatter.xmax,
+            "decimals": formatter.decimals,
+            "symbol": formatter.symbol,
+        }
+        props["tickformat_formatter"] = "percent"
+    elif hasattr(ticker, "IndexFormatter") and isinstance(
+        formatter, ticker.IndexFormatter
+    ):
+        # IndexFormatter was dropped in matplotlib 3.5
+        props["tickformat"] = [text.get_text() for text in axis.get_ticklabels()]
+        props["tickformat_formatter"] = "index"
     elif isinstance(formatter, ticker.FixedFormatter):
         props["tickformat"] = list(formatter.seq)
+        props["tickformat_formatter"] = "fixed"
     elif isinstance(formatter, ticker.FuncFormatter):
-        props["tickformat"] = list(formatter.func.args[0].values())
+        # It's impossible for JS to re-run our function, so run it now and
+        # save as Fixed.
+        if props["tickvalues"] is None:
+            props["tickvalues"] = tick_locs
+        props["tickformat"] = [
+            formatter(value, i) for i, value in enumerate(props["tickvalues"])
+        ]
+        props["tickformat_formatter"] = "fixed"
     elif not any(label.get_visible() for label in axis.get_ticklabels()):
         props["tickformat"] = ""
     else:
@@ -282,7 +331,14 @@ def get_grid_style(axis):
         color = export_color(gridlines[0].get_color())
         alpha = gridlines[0].get_alpha()
         dasharray = get_dasharray(gridlines[0])
-        return dict(gridOn=True, color=color, dasharray=dasharray, alpha=alpha)
+        linewidth = gridlines[0].get_linewidth()
+        return dict(
+            gridOn=True,
+            color=color,
+            dasharray=dasharray,
+            linewidth=linewidth,
+            alpha=alpha,
+        )
     else:
         return {"gridOn": False}
 
@@ -323,12 +379,29 @@ def get_axes_properties(ax):
         axis = getattr(ax, axname + "axis")
         domain = getattr(ax, "get_{0}lim".format(axname))()
         lim = domain
-        if isinstance(axis.converter, matplotlib.dates.DateConverter):
+        if (
+            (
+                hasattr(matplotlib.dates, "_SwitchableDateConverter")
+                and isinstance(
+                    axis.get_converter(), matplotlib.dates._SwitchableDateConverter
+                )
+            )
+            or (
+                hasattr(matplotlib.dates, "DateConverter")
+                and isinstance(axis.get_converter(), matplotlib.dates.DateConverter)
+            )
+            or (
+                hasattr(matplotlib.dates, "ConciseDateConverter")
+                and isinstance(
+                    axis.get_converter(), matplotlib.dates.ConciseDateConverter
+                )
+            )
+        ):
             scale = "date"
             # pandas plots regular time series at period ordinals, which are not
             # matplotlib dates. Recognize its converter by name, since pandas
             # has moved the class between private modules.
-            if type(axis.converter).__name__ == "PeriodConverter":
+            if type(axis.get_converter()).__name__ == "PeriodConverter":
                 import pandas as pd
 
                 _dates = [pd.Period(ordinal=int(d), freq=axis.freq) for d in domain]
@@ -364,7 +437,7 @@ def get_axes_properties(ax):
 
 def iter_all_children(obj, skipContainers=False):
     """
-    Returns an iterator over all childen and nested children using
+    Returns an iterator over all children and nested children using
     obj's get_children() method
 
     if skipContainers is true, only childless objects are returned.
