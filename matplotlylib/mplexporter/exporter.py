@@ -10,7 +10,7 @@ import numpy as np
 from . import utils
 
 import matplotlib
-from matplotlib import transforms, collections, path as mpath
+from matplotlib import transforms, path as mpath
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 
 class Exporter(object):
