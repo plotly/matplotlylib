@@ -305,7 +305,8 @@ def get_grid_style(axis):
 def get_figure_properties(fig):
     return {'figwidth': fig.get_figwidth(),
             'figheight': fig.get_figheight(),
-            'dpi': fig.dpi}
+            'dpi': fig.dpi,
+            'figbg': export_color(fig.patch.get_facecolor())}
 
 
 def get_axes_properties(ax):
