@@ -1927,3 +1927,466 @@ def test_polar_rorigin_at_rmin_keeps_no_hole(rmin):
     plotly_fig = mpl_to_plotly(fig)
 
     assert plotly_fig.layout.polar.hole is None
+
+
+def test_imshow_converts():
+    """imshow images convert to layout images spanning the image extent."""
+    data = np.random.rand(64, 64)
+    fig, ax = plt.subplots()
+    im = ax.imshow(data)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 0
+    assert len(plotly_fig.layout.images) == 1
+    img = plotly_fig.layout.images[0]
+    assert img.source.startswith("data:image/png;base64,")
+    left, right, bottom, top = im.get_extent()
+    assert img.x == min(left, right)
+    assert img.y == top
+    assert img.sizex == abs(right - left)
+    assert img.sizey == abs(top - bottom)
+    assert img.sizing == "stretch"
+    assert img.xref == "x"
+    assert img.yref == "y"
+
+
+def test_imshow_png_matches_axes_box_size():
+    """The exported image png is rendered at the axes box pixel size, so it
+    displays at a 1:1 scale."""
+    fig, ax = plt.subplots()
+    ax.imshow(np.random.rand(64, 64))
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    import base64
+    import io
+
+    from matplotlib import image as mpimg
+
+    png = mpimg.imread(
+        io.BytesIO(base64.b64decode(plotly_fig.layout.images[0].source[22:])),
+        format="png",
+    )
+    assert abs(png.shape[1] - ax.bbox.width) <= 1
+    assert abs(png.shape[0] - ax.bbox.height) <= 1
+
+
+def test_imshow_extent_left_right_bottom_top():
+    """The layout image spans the (left, right, bottom, top) image extent."""
+    fig, ax = plt.subplots()
+    ax.imshow(np.random.rand(6, 8), extent=(10, 30, 0, 5), aspect="auto")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    img = plotly_fig.layout.images[0]
+    assert img.x == 10
+    assert img.sizex == 20
+    assert img.sizey == 5
+
+
+def _decode_layout_image(img):
+    import base64
+    import io
+
+    from matplotlib import image as mpimg
+
+    data = img.source.split(",", 1)[1]
+    return mpimg.imread(io.BytesIO(base64.b64decode(data)), format="png")
+
+
+@pytest.mark.parametrize(
+    "origin, extent, expected_x, expected_y",
+    [
+        ("upper", None, -0.5, -0.5),
+        ("lower", None, -0.5, 5.5),
+        ("upper", (30, 10, 0, 5), 30, 5),
+    ],
+)
+def test_imshow_anchored_at_top_left_corner(origin, extent, expected_x, expected_y):
+    """The layout image is anchored at the image corner drawn at the top left
+    of the axes, which plotly places at the top left of the image."""
+    fig, ax = plt.subplots()
+    ax.imshow(np.random.rand(6, 8), origin=origin, extent=extent)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    img = plotly_fig.layout.images[0]
+    assert img.xanchor in (None, "left")
+    assert img.yanchor in (None, "top")
+    assert img.x == expected_x
+    assert img.y == expected_y
+
+
+def test_imshow_png_follows_inverted_axis():
+    """The png shows the image in the orientation of the axes it is drawn on."""
+    data = np.zeros((6, 8))
+    data[0, 0] = 1
+    fig, ax = plt.subplots()
+    im = ax.imshow(data)
+    ax.invert_yaxis()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    img = plotly_fig.layout.images[0]
+    assert img.y == 5.5
+    png = _decode_layout_image(img)
+    height, width = png.shape[:2]
+    # row 0 is drawn at the bottom of the inverted axes
+    bottom_left = png[int(height * 0.95), int(width * 0.05), :3]
+    top_left = png[int(height * 0.05), int(width * 0.05), :3]
+    assert np.allclose(bottom_left, im.cmap(1.0)[:3], atol=0.02)
+    assert np.allclose(top_left, im.cmap(0.0)[:3], atol=0.02)
+
+
+def test_imshow_png_spans_axes_limits():
+    """The png shows the axes view and spans the axes limits, so images that
+    fill part of the view keep their position and size."""
+    data = np.zeros((6, 8))
+    data[0, 0] = 1
+    fig, ax = plt.subplots()
+    im = ax.imshow(data)
+    ax.set_xlim(-3, 10)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    img = plotly_fig.layout.images[0]
+    assert img.x == -3
+    assert img.sizex == 13
+    assert img.y == -0.5
+    assert img.sizey == 6
+    png = _decode_layout_image(img)
+    height, width = png.shape[:2]
+    # the center of the data[0, 0] cell at x=0, y=0
+    row = int(height * (0 + 0.5) / 6)
+    col = int(width * (0 + 3) / 13)
+    assert np.allclose(png[row, col, :3], im.cmap(1.0)[:3], atol=0.02)
+    # x=-2 lies left of the image
+    assert not np.allclose(png[row, int(width * 1 / 13), :3], im.cmap(1.0)[:3])
+
+
+def test_imshow_on_log_axes():
+    """On log axes the layout image position and size are in log10 units."""
+    fig, ax = plt.subplots()
+    ax.imshow(
+        np.random.rand(6, 8), extent=(1, 1000, 1, 100), origin="lower", aspect="auto"
+    )
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.xaxis.type == "log"
+    assert plotly_fig.layout.yaxis.type == "log"
+    img = plotly_fig.layout.images[0]
+    assert img.x == pytest.approx(0)
+    assert img.sizex == pytest.approx(3)
+    assert img.y == pytest.approx(2)
+    assert img.sizey == pytest.approx(2)
+
+
+def test_imshow_on_date_x_axis():
+    """On a date x-axis the layout image x is a date string and sizex is in
+    milliseconds, the units of plotly date axes."""
+    t0 = mdates.date2num(datetime.datetime(2024, 1, 1))
+    fig, ax = plt.subplots()
+    ax.imshow(np.random.rand(6, 8), extent=(t0, t0 + 8, 0, 6), aspect="auto")
+    ax.xaxis_date()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.xaxis.type == "date"
+    img = plotly_fig.layout.images[0]
+    assert img.x == "2024-01-01 00:00:00"
+    assert img.sizex == pytest.approx(8 * 24 * 60 * 60 * 1000)
+
+
+def test_imshow_png_holds_only_the_image():
+    """The png holds the image pixels only; the axes background and the other
+    artists of the figure are transparent in it."""
+    fig, ax = plt.subplots()
+    ax.imshow(np.zeros((6, 8)), cmap="gray")
+    ax.set_xlim(-3, 10)
+    ax.plot([0, 7], [0, 5], "r-", lw=5)
+    ax.text(3, 3, "label", color="r", fontsize=30)
+    ax.grid(True, color="r")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    png = _decode_layout_image(plotly_fig.layout.images[0])
+    height, width = png.shape[:2]
+    red = (png[..., 0] > 0.5) & (png[..., 1] < 0.3) & (png[..., 3] > 0)
+    assert not red.any()
+    # left of the image (x=-2) the png is transparent
+    assert png[height // 2, int(width * 1 / 13), 3] == 0
+    # inside the image the png is opaque black
+    assert np.allclose(png[height // 2, width // 2], [0, 0, 0, 1])
+
+
+def test_imshow_images_of_one_axes_share_one_png():
+    """The images of one axes export as one layout image whose png holds all
+    of them."""
+    fig, ax = plt.subplots()
+    ax.imshow(np.zeros((6, 8)), extent=(0, 4, 0, 3), cmap="gray")
+    ax.imshow(np.zeros((6, 8)), extent=(5, 9, 0, 3), cmap="gray_r")
+    ax.set_xlim(0, 9)
+    ax.set_ylim(0, 3)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.images) == 1
+    png = _decode_layout_image(plotly_fig.layout.images[0])
+    height, width = png.shape[:2]
+    assert np.allclose(png[height // 2, int(width * 2 / 9)], [0, 0, 0, 1])
+    assert np.allclose(png[height // 2, int(width * 7 / 9)], [1, 1, 1, 1])
+
+
+def test_imshow_alpha_rides_in_the_png():
+    """Image alpha exports in the png pixels and the layout image is opaque."""
+    fig, ax = plt.subplots()
+    ax.imshow(np.zeros((6, 8)), cmap="gray", alpha=0.5)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    img = plotly_fig.layout.images[0]
+    assert img.opacity in (None, 1)
+    png = _decode_layout_image(img)
+    height, width = png.shape[:2]
+    assert png[height // 2, width // 2, 3] == pytest.approx(0.5, abs=0.01)
+
+
+@pytest.mark.parametrize("layout", ["constrained", "compressed", "tight"])
+def test_imshow_with_layout_engine_keeps_png_aligned(layout):
+    """Exporting an imshow png does not trigger a figure re-layout while
+    titles and labels are hidden, so the png stays aligned and the layout
+    engine is restored."""
+    data = np.zeros((10, 10))
+    data[0, :] = 1.0
+    data[-1, :] = 0.5
+    fig, ax = plt.subplots(figsize=(6, 4), layout=layout)
+    im = ax.imshow(data, cmap="viridis", aspect="auto")
+    ax.set_title("Title\nLine 2", fontsize=24)
+    ax.set_xlabel("X Label", fontsize=18)
+    ax.set_ylabel("Y Label", fontsize=18)
+    fig.canvas.draw()
+    bbox_before = tuple(ax.bbox.bounds)
+    engine_before = fig.get_layout_engine()
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert fig.get_layout_engine() is engine_before
+    assert np.allclose(ax.bbox.bounds, bbox_before)
+    png = _decode_layout_image(plotly_fig.layout.images[0])
+    height, width = png.shape[:2]
+    assert np.allclose(
+        png[int(height * 0.05), width // 2, :3], im.cmap(1.0)[:3], atol=0.02
+    )
+    assert np.allclose(
+        png[int(height * 0.95), width // 2, :3], im.cmap(0.5)[:3], atol=0.02
+    )
+
+
+@pytest.mark.parametrize("layout", ["constrained", "compressed", "tight"])
+def test_imshow_subplots_with_layout_engine(layout):
+    """Multi-axes figures using a layout engine convert without shifting
+    later subplots outside the figure bounds."""
+    left_data = np.zeros((10, 10))
+    left_data[:, 0] = 1.0
+    right_data = np.zeros((10, 10))
+    right_data[:, -1] = 1.0
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(8, 4), layout=layout)
+    im1 = ax1.imshow(left_data, cmap="viridis", aspect="auto")
+    im2 = ax2.imshow(right_data, cmap="viridis", aspect="auto")
+    ax1.set_title("Left")
+    ax2.set_title("Right")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.images) == 2
+    assert plotly_fig.layout.images[0].xref == "x"
+    assert plotly_fig.layout.images[1].xref == "x2"
+    png1 = _decode_layout_image(plotly_fig.layout.images[0])
+    png2 = _decode_layout_image(plotly_fig.layout.images[1])
+    assert np.allclose(
+        png1[png1.shape[0] // 2, int(png1.shape[1] * 0.05), :3],
+        im1.cmap(1.0)[:3],
+        atol=0.02,
+    )
+    assert np.allclose(
+        png2[png2.shape[0] // 2, int(png2.shape[1] * 0.95), :3],
+        im2.cmap(1.0)[:3],
+        atol=0.02,
+    )
+
+
+def test_imshow_colorbar_with_constrained_layout():
+    """An imshow figure with a colorbar and constrained layout converts
+    without shifting the colorbar axes outside the figure domain."""
+    data = np.zeros((10, 10))
+    data[0, :] = 1.0
+    data[-1, :] = 0.5
+    fig, ax = plt.subplots(figsize=(6, 4), layout="constrained")
+    im = ax.imshow(data, cmap="viridis")
+    fig.colorbar(im, ax=ax)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.images) == 1
+    png = _decode_layout_image(plotly_fig.layout.images[0])
+    height, width = png.shape[:2]
+    assert np.allclose(
+        png[int(height * 0.05), width // 2, :3], im.cmap(1.0)[:3], atol=0.02
+    )
+    assert np.allclose(
+        png[int(height * 0.95), width // 2, :3], im.cmap(0.5)[:3], atol=0.02
+    )
+
+
+def test_imshow_in_subfigures():
+    """imshow images inside subfigures export on a transparent background
+    without crashing on SubFigure.savefig."""
+    fig = plt.figure(figsize=(8, 4))
+    left_sf, right_sf = fig.subfigures(1, 2)
+    left_sf.set_facecolor("red")
+    right_sf.set_facecolor("blue")
+    ax0 = left_sf.subplots()
+    ax1 = right_sf.subplots()
+    ax0.imshow(np.zeros((6, 8)), cmap="gray", vmin=0, vmax=1)
+    ax0.set_xlim(-3, 10)
+    ax1.imshow(np.ones((6, 8)), cmap="gray", vmin=0, vmax=1)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.images) == 2
+    assert plotly_fig.layout.xaxis.domain[1] < plotly_fig.layout.xaxis2.domain[0]
+    assert plotly_fig.layout.xaxis2.overlaying is None
+    assert plotly_fig.layout.yaxis2.overlaying is None
+    png0 = _decode_layout_image(plotly_fig.layout.images[0])
+    png1 = _decode_layout_image(plotly_fig.layout.images[1])
+    h0, w0 = png0.shape[:2]
+    h1, w1 = png1.shape[:2]
+    # left of the image (x=-2) stays transparent despite the red subfigure patch
+    assert png0[h0 // 2, int(w0 * 1 / 13), 3] == 0
+    assert np.allclose(png0[h0 // 2, w0 // 2], [0, 0, 0, 1])
+    assert np.allclose(png1[h1 // 2, w1 // 2], [1, 1, 1, 1])
+
+
+def test_imshow_in_nested_subfigures():
+    """imshow images inside nested subfigures keep all ancestor subfigures
+    visible while rendering and place every subplot at its root-figure domain."""
+    data = np.zeros((10, 10))
+    data[0, :] = 1.0
+    fig = plt.figure(figsize=(8, 6))
+    outer = fig.subfigures(1, 2)
+    outer[0].set_facecolor("yellow")
+    inner = outer[0].subfigures(2, 1)
+    inner[0].set_facecolor("green")
+    ax_top = inner[0].subplots()
+    im = ax_top.imshow(data, cmap="viridis", aspect="auto")
+    ax_bot = inner[1].subplots()
+    ax_bot.plot([0, 1], [0, 1])
+    ax_right = outer[1].subplots()
+    ax_right.plot([0, 1], [1, 0])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.images) == 1
+    assert plotly_fig.layout.yaxis2.domain[1] < plotly_fig.layout.yaxis.domain[0]
+    assert plotly_fig.layout.xaxis.domain[1] < plotly_fig.layout.xaxis3.domain[0]
+    assert plotly_fig.layout.xaxis2.domain[1] < plotly_fig.layout.xaxis3.domain[0]
+    assert plotly_fig.layout.xaxis2.overlaying is None
+    assert plotly_fig.layout.xaxis3.overlaying is None
+    png = _decode_layout_image(plotly_fig.layout.images[0])
+    height, width = png.shape[:2]
+    assert np.allclose(
+        png[int(height * 0.05), width // 2, :3], im.cmap(1.0)[:3], atol=0.02
+    )
+    assert np.allclose(
+        png[int(height * 0.95), width // 2, :3], im.cmap(0.0)[:3], atol=0.02
+    )
+
+
+def test_subfigures_twinx_overlays_only_its_parent_axes():
+    """Twin axes inside a subfigure still overlay their parent axes while
+    sibling subfigures stay separate."""
+    fig = plt.figure(figsize=(8, 4))
+    left_sf, right_sf = fig.subfigures(1, 2)
+    ax0 = left_sf.subplots()
+    ax0.plot([0, 1], [0, 1])
+    ax0_twin = ax0.twinx()
+    ax0_twin.plot([0, 1], [10, 20])
+    ax1 = right_sf.subplots()
+    ax1.imshow(np.zeros((6, 8)), cmap="gray")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.xaxis2.overlaying == "x"
+    assert plotly_fig.layout.yaxis2.overlaying == "y"
+    assert plotly_fig.layout.xaxis3.overlaying is None
+    assert plotly_fig.layout.yaxis3.overlaying is None
+    assert plotly_fig.layout.xaxis.domain[1] < plotly_fig.layout.xaxis3.domain[0]
+
+
+@pytest.mark.parametrize(
+    "freq, expected_end",
+    [
+        ("h", "2024-01-01 03:00:00"),
+        ("15min", "2024-01-01 00:45:00"),
+        ("MS", "2024-04-01 00:00:00"),
+        ("YS", "2027-01-01 00:00:00"),
+    ],
+)
+def test_imshow_on_pandas_time_series_date_x_axis(freq, expected_end):
+    """On a pandas regular time-series x-axis, sizex is the actual duration
+    in milliseconds rather than assuming x-axis period ordinals are days."""
+    import pandas as pd
+
+    series = pd.Series(
+        [1, 3, 2, 4], index=pd.date_range("2024-01-01", periods=4, freq=freq)
+    )
+    fig, ax = plt.subplots()
+    series.plot(ax=ax)
+    x0, x1 = ax.get_xlim()
+    ax.imshow(np.random.rand(6, 8), extent=(x0, x1, 0, 5), aspect="auto")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.xaxis.type == "date"
+    img = plotly_fig.layout.images[0]
+    assert img.x == "2024-01-01 00:00:00"
+    expected_ms = (
+        datetime.datetime.fromisoformat(expected_end)
+        - datetime.datetime.fromisoformat(img.x)
+    ).total_seconds() * 1000
+    assert img.sizex == pytest.approx(expected_ms)
+
+
+def test_imshow_on_non_base10_log_axes():
+    """Non-base-10 log axes stay logarithmic in plotly (range and image in
+    log10 units) with matplotlib's base-specific tick labels."""
+    fig, ax = plt.subplots()
+    ax.imshow(
+        np.random.rand(6, 8),
+        extent=(1, 16, 1, np.e**3),
+        origin="lower",
+        aspect="auto",
+    )
+    ax.set_xscale("log", base=2)
+    ax.set_yscale("log", base=np.e)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.xaxis.type == "log"
+    assert plotly_fig.layout.yaxis.type == "log"
+    assert list(plotly_fig.layout.xaxis.range) == pytest.approx([0, np.log10(16)])
+    assert list(plotly_fig.layout.yaxis.range) == pytest.approx([0, np.log10(np.e**3)])
+    assert "2<sup>0</sup>" in plotly_fig.layout.xaxis.ticktext
+    assert "2<sup>4</sup>" in plotly_fig.layout.xaxis.ticktext
+    assert any(
+        label.endswith("<sup>3</sup>") for label in plotly_fig.layout.yaxis.ticktext
+    )
+    img = plotly_fig.layout.images[0]
+    assert img.x == pytest.approx(0)
+    assert img.sizex == pytest.approx(np.log10(16))
+    assert img.y == pytest.approx(np.log10(np.e**3))
+    assert img.sizey == pytest.approx(np.log10(np.e**3))

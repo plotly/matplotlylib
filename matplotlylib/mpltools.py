@@ -13,7 +13,7 @@ import matplotlib.dates
 
 from plotly.colors import hex_to_rgb
 
-from matplotlylib.mplexporter.utils import export_color
+from matplotlylib.mplexporter.utils import export_color, get_axes_bounds_in_figure
 
 
 def check_bar_match(old_bar, new_bar):
@@ -230,7 +230,7 @@ def get_axes_bounds(fig):
     """
     x_min, x_max, y_min, y_max = [], [], [], []
     for axes_obj in fig.get_axes():
-        bounds = axes_obj.get_position().bounds
+        bounds = get_axes_bounds_in_figure(axes_obj)
         x_min.append(bounds[0])
         x_max.append(bounds[0] + bounds[2])
         y_min.append(bounds[1])
@@ -473,23 +473,28 @@ def prep_ticks(ax, index, ax_type, props):
             axis_dict["tickmode"] = None
         except (IndexError, TypeError):
             axis_dict = dict(nticks=props["axes"][index]["nticks"])
+        if ax_type == "x":
+            axis_dict["range"] = [
+                math.log10(props["xlim"][0]),
+                math.log10(props["xlim"][1]),
+            ]
+        elif ax_type == "y":
+            axis_dict["range"] = [
+                math.log10(props["ylim"][0]),
+                math.log10(props["ylim"][1]),
+            ]
         base = axis.get_transform().base
-        if base == 10:
-            if ax_type == "x":
-                axis_dict["range"] = [
-                    math.log10(props["xlim"][0]),
-                    math.log10(props["xlim"][1]),
-                ]
-            elif ax_type == "y":
-                axis_dict["range"] = [
-                    math.log10(props["ylim"][0]),
-                    math.log10(props["ylim"][1]),
-                ]
-        else:
-            axis_dict = dict(range=None, type="linear")
-            warnings.warn(
-                "Converted non-base10 {0}-axis log scale to 'linear'".format(ax_type)
-            )
+        if base != 10:
+            # Plotly log axes always position in log10 space (geometrically
+            # identical for any base) but auto-tick at powers of 10, so export
+            # matplotlib's base-specific ticks explicitly.
+            axis_dict.pop("tick0", None)
+            axis_dict.pop("dtick", None)
+            axis_dict.pop("tickmode", None)
+            axis_dict["tickvals"] = [float(t) for t in axis.get_majorticklocs()]
+            axis_dict["ticktext"] = [
+                convert_mathtext_label(t.get_text()) for t in axis.get_majorticklabels()
+            ]
     else:
         return dict()
     # get tick label formatting information
@@ -526,7 +531,7 @@ def convert_mathtext_label(text):
 
     Labels that are not a mathtext power are returned unchanged.
     """
-    match = re.fullmatch(r"\$\\mathdefault\{(\w+)\^\{([^{}]+)\}\}\$", text)
+    match = re.fullmatch(r"\$\\mathdefault\{([\w.]+)\^\{([^{}]+)\}\}\$", text)
     if match is None:
         return text
     base, exponent = match.groups()

@@ -7,6 +7,7 @@ with the matplotlylib package.
 
 """
 
+import datetime
 import math
 import warnings
 
@@ -16,6 +17,7 @@ from matplotlib import transforms
 import numpy as np
 import plotly.graph_objs as go
 from matplotlylib.mplexporter import Renderer
+from matplotlylib.mplexporter.utils import get_axes_bounds_in_figure
 from matplotlylib import mpltools
 from matplotlylib.mpltools import _export_color
 
@@ -201,6 +203,7 @@ class PlotlyRenderer(Renderer):
         self._processing_legend = False
         self._legend_visible = False
         self.axes_list = []
+        self.image_axes = set()
 
     def _convert_x_dates(self, x):
         """Convert x values to date strings when the x-axis is a date axis."""
@@ -454,10 +457,11 @@ class PlotlyRenderer(Renderer):
             yaxis["ticks"] = ""
 
         overlay_ax_ct = None
+        ax_bounds = get_axes_bounds_in_figure(ax)
         for prev_ax, prev_ct in self.axes_list:
             # Overlay only axes that cover the same area. Shared-axis subplots, such
             # as the ones from plt.subplots(sharex=True), sit in different places.
-            if ax.get_position().bounds == prev_ax.get_position().bounds:
+            if ax_bounds == get_axes_bounds_in_figure(prev_ax):
                 overlay_ax_ct = prev_ct
                 break
 
@@ -909,18 +913,59 @@ class PlotlyRenderer(Renderer):
         return True
 
     def draw_image(self, **props):
-        """Draw image.
+        """Draw an mpl image as a plotly layout image.
 
-        Not implemented yet!
-
+        The exporter renders the axes region holding the mpl image to a
+        base64-encoded PNG at the pixel size of the axes box.  The png holds
+        all images of the axes, so each axes gets one layout image.  The png
+        spans the axes limits and is stretched to fill them.  plotly anchors
+        the image at its top left corner, which is at the left x limit and
+        the top y limit.  On log axes the position and size are in log10
+        units, the range units of plotly log axes.  On a date x-axis x is a
+        date string and sizex is in milliseconds.  The image alpha is in the
+        png pixels.
         """
         self.msg += "    Attempting to draw image\n"
-        self.msg += "    Not drawing image\n"
-        warnings.warn(
-            "Aw. Snap! You're gonna have to hold off on "
-            "the selfies for now. Plotly can't import "
-            "images from matplotlib yet!"
+        if self.axis_ct in self.image_axes:
+            self.msg += "    The axes images are already drawn\n"
+            return
+        self.image_axes.add(self.axis_ct)
+        ax = props["mplobj"].axes
+        x_left, x_right = ax.get_xlim()
+        y_bottom, y_top = ax.get_ylim()
+        xaxis = self.plotly_fig["layout"]["xaxis{0}".format(self.axis_ct)]
+        yaxis = self.plotly_fig["layout"]["yaxis{0}".format(self.axis_ct)]
+        if xaxis["type"] == "log":
+            x_left, x_right = math.log10(x_left), math.log10(x_right)
+        if yaxis["type"] == "log":
+            y_bottom, y_top = math.log10(y_bottom), math.log10(y_top)
+        if self.x_is_mpl_date:
+            x, x_end = self._convert_x_dates([x_left, x_right])
+            if isinstance(x, str) and isinstance(x_end, str):
+                # Compute duration from the converted timestamps so both
+                # matplotlib date numbers (in days) and pandas period ordinals
+                # (in hours, minutes, months, years, ...) map to milliseconds.
+                dt_left = datetime.datetime.fromisoformat(x)
+                dt_right = datetime.datetime.fromisoformat(x_end)
+                sizex = abs((dt_right - dt_left).total_seconds()) * 1000
+            else:
+                sizex = abs(x_right - x_left) * 24 * 60 * 60 * 1000
+        else:
+            x = x_left
+            sizex = abs(x_right - x_left)
+        img = go.layout.Image(
+            source="data:image/png;base64,{0}".format(props["imdata"]),
+            x=x,
+            y=y_top,
+            sizex=sizex,
+            sizey=abs(y_top - y_bottom),
+            sizing="stretch",
+            xref="x{0}".format(self.axis_ct),
+            yref="y{0}".format(self.axis_ct),
+            layer="below",
         )
+        self.plotly_fig["layout"]["images"] += (img,)
+        self.msg += "    Heck yeah, I drew that image\n"
 
     def draw_path_collection(self, **props):
         """Add a path collection to data list as a scatter plot.

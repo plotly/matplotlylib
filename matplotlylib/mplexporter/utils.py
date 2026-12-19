@@ -296,11 +296,24 @@ def get_figure_properties(fig):
     }
 
 
+def get_axes_bounds_in_figure(ax):
+    """Return (x0, y0, width, height) of ``ax`` in root figure coordinates.
+
+    For axes inside a ``SubFigure``, ``ax.get_position()`` is relative to the
+    enclosing subfigure rather than the root figure, so transform ``ax.bbox``
+    into the root figure's coordinate system instead.
+    """
+    root_fig = ax.get_figure(root=True)
+    if ax.get_figure(root=False) is root_fig:
+        return ax.get_position().bounds
+    return ax.bbox.transformed(root_fig.transFigure.inverted()).bounds
+
+
 def get_axes_properties(ax):
     props = {
         "axesbg": export_color(ax.patch.get_facecolor()),
         "axesbgalpha": ax.patch.get_alpha(),
-        "bounds": ax.get_position().bounds,
+        "bounds": get_axes_bounds_in_figure(ax),
         "dynamic": ax.get_navigate(),
         "axison": ax.axison,
         "frame_on": ax.get_frame_on(),
@@ -388,7 +401,8 @@ def get_legend_properties(ax, legend):
 
 def image_to_base64(image):
     """
-    Convert a matplotlib image to a base64 png representation
+    Convert the images of the axes holding a matplotlib image to a base64
+    png representation
 
     Parameters
     ----------
@@ -403,12 +417,42 @@ def image_to_base64(image):
     ax = image.axes
     binary_buffer = io.BytesIO()
 
-    # image is saved in axes coordinates: we need to temporarily
-    # set the correct limits to get the correct image
-    lim = ax.axis()
-    ax.axis(image.get_extent())
-    image.write_png(binary_buffer)
-    ax.axis(lim)
+    # Render the axes region at the figure dpi, so the png shows the image
+    # as the axes display it, at the pixel size of the axes box.  savefig
+    # takes bbox_inches in inches, so the display-space axes bbox is
+    # converted via the figure dpi scale transform.  All artists of the
+    # figure other than the images of the axes, the figure and axes
+    # backgrounds included, are hidden while rendering, so the png holds
+    # the pixels of the axes images on a transparent background.  The
+    # figure's layout engine is paused so hiding titles, labels, and other
+    # axes does not trigger a re-layout that shifts or resizes the axes
+    # away from bbox_inches.
+    fig = ax.get_figure(root=True)
+    shown = [ax, *ax.images]
+    parent = ax.get_figure(root=False)
+    while True:
+        shown.append(parent)
+        if parent is fig:
+            break
+        parent = parent.get_figure(root=False)
+    hidden = [
+        artist
+        for artist in fig.findobj()
+        if artist not in shown and artist.get_visible()
+    ]
+    layout_engine = fig.get_layout_engine()
+    if layout_engine is not None:
+        fig.set_layout_engine("none")
+    for artist in hidden:
+        artist.set_visible(False)
+    try:
+        bbox_inches = ax.bbox.transformed(fig.dpi_scale_trans.inverted())
+        fig.savefig(binary_buffer, format="png", bbox_inches=bbox_inches)
+    finally:
+        for artist in hidden:
+            artist.set_visible(True)
+        if layout_engine is not None:
+            fig.set_layout_engine(layout_engine)
 
     binary_buffer.seek(0)
     return base64.b64encode(binary_buffer.read()).decode("utf-8")
