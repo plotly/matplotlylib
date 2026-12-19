@@ -12,6 +12,7 @@ import numpy as np
 import warnings
 
 import matplotlib
+import matplotlib.axes
 from matplotlib.colors import colorConverter
 from matplotlib.path import Path
 from matplotlib.markers import MarkerStyle
@@ -296,11 +297,67 @@ def get_figure_properties(fig):
     }
 
 
+def _is_axes_visible(ax):
+    """Return True if an Axes and all of its containing Figures/SubFigures are visible."""
+    if not ax.get_visible():
+        return False
+    fig = getattr(ax, "figure", None)
+    while fig is not None:
+        if not fig.get_visible():
+            return False
+        fig = getattr(fig, "_parent", None)
+    return True
+
+
+def iter_axes(fig):
+    """Yield all visible Axes in a figure, including nested inset child_axes.
+
+    ``ax.inset_axes(...)`` registers inset Axes on ``ax.child_axes`` rather
+    than ``fig.axes``. ``SecondaryAxis`` objects also live in ``child_axes``
+    but are not ``matplotlib.axes.Axes`` subclasses and are excluded.
+    """
+
+    def _walk(axes):
+        for ax in axes:
+            if not _is_axes_visible(ax):
+                continue
+            yield ax
+            child_axes = [
+                child
+                for child in getattr(ax, "child_axes", ())
+                if isinstance(child, matplotlib.axes.Axes)
+            ]
+            if child_axes:
+                yield from _walk(child_axes)
+
+    yield from _walk(fig.axes)
+
+
+def get_axes_position(ax):
+    """Return the Axes position in root-Figure normalized coordinates as a Bbox.
+
+    For an Axes inside a SubFigure (including nested SubFigures),
+    ``ax.get_position()`` returns coordinates relative to the immediate parent
+    SubFigure rather than the root Figure. Transforming by
+    ``transSubfigure - transFigure`` maps it into root-Figure coordinates.
+    """
+    pos = ax.get_position()
+    fig = getattr(ax, "figure", None)
+    if (
+        fig is not None
+        and hasattr(fig, "transSubfigure")
+        and hasattr(fig, "transFigure")
+        and fig.transSubfigure is not fig.transFigure
+    ):
+        pos = pos.transformed(fig.transSubfigure - fig.transFigure)
+    return pos
+
+
 def get_axes_properties(ax):
     props = {
         "axesbg": export_color(ax.patch.get_facecolor()),
         "axesbgalpha": ax.patch.get_alpha(),
-        "bounds": ax.get_position().bounds,
+        "bounds": get_axes_position(ax).bounds,
         "dynamic": ax.get_navigate(),
         "axison": ax.axison,
         "frame_on": ax.get_frame_on(),

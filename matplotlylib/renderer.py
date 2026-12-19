@@ -16,6 +16,7 @@ from matplotlib import transforms
 import numpy as np
 import plotly.graph_objs as go
 from matplotlylib.mplexporter import Renderer
+from matplotlylib.mplexporter.utils import iter_axes
 from matplotlylib import mpltools
 from matplotlylib.mpltools import _export_color
 
@@ -201,6 +202,7 @@ class PlotlyRenderer(Renderer):
         self._processing_legend = False
         self._legend_visible = False
         self.axes_list = []
+        self._num_axes = 0
 
     def _convert_x_dates(self, x):
         """Convert x values to date strings when the x-axis is a date axis."""
@@ -324,11 +326,16 @@ class PlotlyRenderer(Renderer):
         )
         self.plotly_fig["layout"].paper_bgcolor = _export_color(props["figbg"])
         self.mpl_x_bounds, self.mpl_y_bounds = mpltools.get_axes_bounds(fig)
+        self._num_axes = sum(1 for _ in iter_axes(fig))
         margin = go.layout.Margin(
-            l=int(self.mpl_x_bounds[0] * self.plotly_fig["layout"]["width"]),
-            r=int((1 - self.mpl_x_bounds[1]) * self.plotly_fig["layout"]["width"]),
-            t=int((1 - self.mpl_y_bounds[1]) * self.plotly_fig["layout"]["height"]),
-            b=int(self.mpl_y_bounds[0] * self.plotly_fig["layout"]["height"]),
+            l=max(0, int(self.mpl_x_bounds[0] * self.plotly_fig["layout"]["width"])),
+            r=max(
+                0, int((1 - self.mpl_x_bounds[1]) * self.plotly_fig["layout"]["width"])
+            ),
+            t=max(
+                0, int((1 - self.mpl_y_bounds[1]) * self.plotly_fig["layout"]["height"])
+            ),
+            b=max(0, int(self.mpl_y_bounds[0] * self.plotly_fig["layout"]["height"])),
             pad=0,
         )
         self.plotly_fig["layout"]["margin"] = margin
@@ -453,11 +460,16 @@ class PlotlyRenderer(Renderer):
         if not y_main_ticks:
             yaxis["ticks"] = ""
 
+        bounds = props["bounds"]
         overlay_ax_ct = None
-        for prev_ax, prev_ct in self.axes_list:
-            # Overlay only axes that cover the same area. Shared-axis subplots, such
-            # as the ones from plt.subplots(sharex=True), sit in different places.
-            if ax.get_position().bounds == prev_ax.get_position().bounds:
+        for prev_bounds, prev_ct in self.axes_list:
+            # Overlay only axes that cover the same area in root-Figure
+            # coordinates. Shared-axis subplots and SubFigure subplots sit in
+            # different places.
+            if all(
+                math.isclose(a, b, rel_tol=0.0, abs_tol=1e-6)
+                for a, b in zip(bounds, prev_bounds)
+            ):
                 overlay_ax_ct = prev_ct
                 break
 
@@ -472,7 +484,7 @@ class PlotlyRenderer(Renderer):
         if not props["axes"][1]["visible"]:
             yaxis["visible"] = False
 
-        self.axes_list.append((ax, self.axis_ct))
+        self.axes_list.append((bounds, self.axis_ct))
 
         # put axes in our figure
         self.plotly_fig["layout"]["xaxis{0}".format(self.axis_ct)] = xaxis
@@ -1454,7 +1466,7 @@ class PlotlyRenderer(Renderer):
 
         """
         self.msg += "        Attempting to draw a title\n"
-        if len(self.mpl_fig.axes) > 1:
+        if self._num_axes > 1:
             self.msg += "          More than one subplot, adding title as annotation\n"
             x_px, y_px = props["mplobj"].get_transform().transform(props["position"])
             x, y = mpltools.display_to_paper(x_px, y_px, self.plotly_fig["layout"])
