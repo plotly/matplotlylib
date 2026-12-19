@@ -1427,6 +1427,45 @@ def test_polar_line_collection_preserves_nan_gaps():
     assert np.allclose(polyline.r, [0.2, 0.5, 0.8])
 
 
+def test_polar_line_collection_applies_blended_and_composite_transforms():
+    """Polar LineCollections using blended transforms (xaxis/yaxis) or
+    composite data transforms (Affine2D + transData) export at the
+    transformed polar data coordinates."""
+    from matplotlib.collections import LineCollection
+
+    fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    ax.set_ylim(0, 100)
+    ax.add_collection(
+        LineCollection(
+            [[(np.pi / 2, 0.0), (np.pi / 2, 1.0)]],
+            transform=ax.get_xaxis_transform(),
+        )
+    )
+    ax.add_collection(
+        LineCollection(
+            [[(0.0, 50.0), (0.5, 50.0)]],
+            transform=ax.get_yaxis_transform(),
+        )
+    )
+    ax.add_collection(
+        LineCollection(
+            [[(0.0, 20.0), (0.0, 50.0)]],
+            transform=transforms.Affine2D().translate(np.pi / 2, 30.0) + ax.transData,
+        )
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 3
+    xaxis_trace, yaxis_trace, affine_trace = plotly_fig.data
+    assert np.allclose(xaxis_trace.theta, [90.0, 90.0])
+    assert np.allclose(xaxis_trace.r, [0.0, 100.0])
+    assert np.allclose(yaxis_trace.theta, [0.0, 180.0])
+    assert np.allclose(yaxis_trace.r, [50.0, 50.0])
+    assert np.allclose(affine_trace.theta, [90.0, 90.0])
+    assert np.allclose(affine_trace.r, [50.0, 80.0])
+
+
 def test_cartesian_grid_with_tuple_color():
     """Cartesian axes with tuple grid colors convert successfully."""
     fig, ax = plt.subplots()
