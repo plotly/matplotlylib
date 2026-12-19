@@ -1927,3 +1927,466 @@ def test_polar_rorigin_at_rmin_keeps_no_hole(rmin):
     plotly_fig = mpl_to_plotly(fig)
 
     assert plotly_fig.layout.polar.hole is None
+
+
+def test_figtext_converts():
+    """figtext places text directly on the figure as paper-referenced annotation."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    plt.figtext(0.5, 0.5, "hello")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.layout.annotations) == 1
+    ann = plotly_fig.layout.annotations[0]
+    assert ann.text == "hello"
+    assert ann.xref == "paper"
+    assert ann.yref == "paper"
+    # paper coordinates span the axes area
+    x0, y0, x1, y1 = ax.get_position().extents
+    assert abs(ann.x - (0.5 - x0) / (x1 - x0)) < 1e-2
+    assert abs(ann.y - (0.5 - y0) / (y1 - y0)) < 1e-2
+
+
+def test_figtext_with_axes_converts():
+    """figtext converts alongside regular subplots."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    plt.figtext(0.5, 0.5, "center of figure")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 1
+    assert len(plotly_fig.layout.annotations) == 1
+    ann = plotly_fig.layout.annotations[0]
+    assert ann.text == "center of figure"
+    assert ann.xref == "paper"
+    assert ann.yref == "paper"
+
+
+def test_figtext_dark_background():
+    """figtext under dark_background style preserves white text color and dark backgrounds."""
+    with plt.style.context("dark_background"):
+        fig, ax = plt.subplots()
+        ax.plot([0, 1], [0, 1])
+        plt.figtext(0.5, 0.5, "hello")
+        plotly_fig = mpl_to_plotly(fig)
+        assert len(plotly_fig.layout.annotations) == 1
+        ann = plotly_fig.layout.annotations[0]
+        assert ann.font.color == "#FFFFFF"
+        assert plotly_fig.layout.paper_bgcolor == "#000000"
+        assert plotly_fig.layout.plot_bgcolor == "#000000"
+
+
+@pytest.mark.parametrize(
+    "make_transform",
+    [
+        lambda fig, ax: ax.transData,
+        lambda fig, ax: ax.transAxes,
+        lambda fig, ax: fig.transFigure
+        + transforms.ScaledTranslation(0.5, 0.25, fig.dpi_scale_trans),
+        lambda fig, ax: transforms.Affine2D().translate(0.2, 0.1) + fig.transFigure,
+        lambda fig, ax: (
+            transforms.BboxTransformTo(transforms.Bbox.from_bounds(0.5, 0.5, 0.4, 0.4))
+            + fig.transFigure
+        ),
+    ],
+    ids=[
+        "transData",
+        "transAxes",
+        "transFigure_offset",
+        "offset_transFigure",
+        "bbox_transFigure",
+    ],
+)
+def test_figtext_other_transforms_position(make_transform):
+    """Figure texts with axes or offset transforms are placed at their anchor point."""
+    from matplotlylib.mpltools import display_to_paper
+
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    text = fig.text(0.2, 0.8, "anchored", transform=make_transform(fig, ax))
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    ann = plotly_fig.layout.annotations[0]
+    x_px, y_px = text.get_transform().transform(text.get_position())
+    expected = display_to_paper(x_px, y_px, plotly_fig.layout)
+    assert (ann.xref, ann.yref) == ("paper", "paper")
+    assert abs(ann.x - expected[0]) < 1e-6
+    assert abs(ann.y - expected[1]) < 1e-6
+
+
+@pytest.mark.parametrize(
+    "pos, make_transform",
+    [
+        (
+            (0.2, 0.3),
+            lambda ax: transforms.Affine2D().translate(0.2, 0.2) + ax.transAxes,
+        ),
+        (
+            (9.5, 5.0),
+            lambda ax: transforms.Affine2D().translate(0.7, 0.5) + ax.transData,
+        ),
+    ],
+    ids=["offset_transAxes", "offset_transData_outside"],
+)
+def test_ax_text_precomposed_transforms_position(pos, make_transform):
+    """Axes texts with pre-composed transforms ending in transAxes or out-of-bounds
+    transData are not double-transformed when converted to paper coordinates."""
+    from matplotlylib.mpltools import display_to_paper
+
+    fig, ax = plt.subplots()
+    ax.plot([0, 10], [0, 10])
+    ax.set_xlim(0, 10)
+    ax.set_ylim(0, 10)
+    text = ax.text(pos[0], pos[1], "shifted", transform=make_transform(ax))
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    ann = plotly_fig.layout.annotations[0]
+    x_px, y_px = text.get_transform().transform(text.get_position())
+    expected = display_to_paper(x_px, y_px, plotly_fig.layout)
+    assert (ann.xref, ann.yref) == ("paper", "paper")
+    assert abs(ann.x - expected[0]) < 1e-6
+    assert abs(ann.y - expected[1]) < 1e-6
+
+
+def test_figtext_rotation_converts():
+    """Rotated figure texts, such as supylabel, carry their rotation as textangle
+    and are centered on their rotated bounding box."""
+    from matplotlylib.mpltools import display_to_paper
+
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    texts = [fig.supylabel("supylabel"), fig.text(0.2, 0.3, "tilted", rotation=30)]
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    anns = {ann.text: ann for ann in plotly_fig.layout.annotations}
+    # plotly textangle is clockwise, matplotlib rotation is counterclockwise
+    assert anns["supylabel"].textangle == -90
+    assert anns["tilted"].textangle == -30
+    for text in texts:
+        ann = anns[text.get_text()]
+        bbox = text.get_window_extent()
+        x, y = display_to_paper(
+            (bbox.x0 + bbox.x1) / 2, (bbox.y0 + bbox.y1) / 2, plotly_fig.layout
+        )
+        assert (ann.xanchor, ann.yanchor) == ("center", "middle")
+        assert abs(ann.x - x) < 1e-6
+        assert abs(ann.y - y) < 1e-6
+
+
+@pytest.mark.parametrize(
+    "mpl_va, expected_yanchor",
+    [
+        ("top", "top"),
+        ("bottom", "bottom"),
+        ("baseline", "bottom"),
+        ("center", "middle"),
+        ("center_baseline", "middle"),
+    ],
+)
+def test_figtext_vertical_alignment_sets_yanchor(mpl_va, expected_yanchor):
+    """All matplotlib vertical alignment modes map to explicit plotly yanchors."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    fig.text(0.5, 0.89, "aligned", ha="center", va=mpl_va)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    ann = plotly_fig.layout.annotations[0]
+    assert ann.yanchor == expected_yanchor
+
+
+def test_supxlabel_sets_bottom_yanchor():
+    """supxlabel (which defaults to va='bottom') exports with yanchor='bottom'."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    fig.supxlabel("x label")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    ann = plotly_fig.layout.annotations[0]
+    assert ann.text == "x label"
+    assert ann.yanchor == "bottom"
+
+
+def test_figtext_multiline_converts_newlines_to_br():
+    """Multiline figure texts convert newlines to HTML <br> tags for plotly."""
+    fig, (ax1, ax2) = plt.subplots(1, 2)
+    ax1.plot([0, 1], [0, 1])
+    ax2.plot([0, 1], [1, 0])
+    fig.suptitle("Main Title\nSecond Line")
+    fig.supylabel("Velocity\n(m/s)")
+    fig.text(0.5, 0.5, "A\nB\nC", multialignment="right")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    anns = {ann.text: ann for ann in plotly_fig.layout.annotations}
+    assert "Main Title<br>Second Line" in anns
+    assert "Velocity<br>(m/s)" in anns
+    assert anns["Velocity<br>(m/s)"].textangle == -90
+    assert "A<br>B<br>C" in anns
+    assert anns["A<br>B<br>C"].align == "right"
+
+
+def test_hidden_figtext_is_skipped():
+    """Text objects with visible=False are not exported as annotations."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    fig.text(0.5, 0.5, "hidden figtext", visible=False)
+    fig.suptitle("hidden suptitle").set_visible(False)
+    fig.supxlabel("hidden supxlabel").set_visible(False)
+    fig.supylabel("hidden supylabel").set_visible(False)
+    ax.text(0.5, 0.5, "hidden axtext", visible=False)
+    fig.text(0.5, 0.3, "visible figtext")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert [ann.text for ann in plotly_fig.layout.annotations] == ["visible figtext"]
+
+
+def test_figtext_without_axes_converts():
+    """A figure with only figure-level text and no axes converts without crashing."""
+    fig = plt.figure(figsize=(6, 4))
+    fig.text(0.5, 0.5, "standalone", ha="center", va="center")
+    fig.suptitle("title")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 0
+    anns = {ann.text: ann for ann in plotly_fig.layout.annotations}
+    assert set(anns) == {"standalone", "title"}
+    assert (anns["standalone"].xref, anns["standalone"].yref) == ("paper", "paper")
+    assert abs(anns["standalone"].x - 0.5) < 1e-6
+    assert abs(anns["standalone"].y - 0.5) < 1e-6
+    assert abs(anns["title"].x - 0.5) < 1e-6
+    assert abs(anns["title"].y - 0.98) < 1e-6
+    assert plotly_fig.layout.margin.l == 0
+    assert plotly_fig.layout.margin.r == 0
+    assert plotly_fig.layout.margin.t == 0
+    assert plotly_fig.layout.margin.b == 0
+    assert plotly_fig.layout.xaxis.visible is False
+    assert plotly_fig.layout.yaxis.visible is False
+    assert plotly_fig.layout.plot_bgcolor == "rgba(0,0,0,0)"
+
+
+def test_single_subplot_title_and_suptitle_do_not_overlap():
+    """Single-subplot ax.set_title is positioned at its matplotlib coordinates
+    so it sits cleanly below fig.suptitle instead of colliding in the top margin."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    ax_title = ax.set_title("Axes Title")
+    fig.suptitle("Figure Suptitle")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    title = plotly_fig.layout.title
+    assert title.text == "Axes Title"
+    assert (title.xref, title.yref) == ("container", "container")
+    assert (title.xanchor, title.yanchor) == ("center", "bottom")
+    x_px, y_px = ax_title.get_transform().transform(ax_title.get_unitless_position())
+    assert abs(title.x - x_px / plotly_fig.layout.width) < 1e-6
+    assert abs(title.y - y_px / plotly_fig.layout.height) < 1e-6
+
+    anns = {ann.text: ann for ann in plotly_fig.layout.annotations}
+    assert "Figure Suptitle" in anns
+    # suptitle top is at y_fig = 0.98; ax title baseline sits well below it
+    assert title.y < 0.95
+
+
+def test_single_subplot_out_of_bounds_title_clamps_to_container():
+    """Single-subplot title placed outside figure bounds is clamped to [0, 1]."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    ax.set_title("High Title", y=1.5)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert plotly_fig.layout.title.text == "High Title"
+    assert 0.0 <= plotly_fig.layout.title.x <= 1.0
+    assert 0.0 <= plotly_fig.layout.title.y <= 1.0
+
+
+def test_single_subplot_multiline_title_stays_above_axes():
+    """Multiline single-subplot title shifts line 1 up by Plotly's 1.3*fontsize
+    line step so the last line's baseline sits at the matplotlib title baseline."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    ax_title = ax.set_title("Axes Title Line 1\nAxes Title Line 2")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    title = plotly_fig.layout.title
+    assert title.text == "Axes Title Line 1<br>Axes Title Line 2"
+    assert title.yanchor == "bottom"
+    _, y_px = ax_title.get_transform().transform(ax_title.get_unitless_position())
+    expected_y = (y_px + 1.3 * ax_title.get_size()) / plotly_fig.layout.height
+    assert abs(title.y - expected_y) < 1e-6
+
+
+def test_figtext_font_weight_style_and_bbox():
+    """Figure text exports fontweight, fontstyle, and bbox styling to Plotly annotations."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    fig.suptitle("Bold Italic", fontweight="bold", fontstyle="italic")
+    fig.text(0.5, 0.7, "Semibold Oblique", fontweight="semibold", fontstyle="oblique")
+    fig.text(
+        0.5,
+        0.5,
+        "Callout",
+        fontweight="bold",
+        bbox=dict(facecolor="wheat", edgecolor="black", linewidth=1.5, alpha=0.8),
+    )
+    fig.text(0.2, 0.2, "Outline only", bbox=dict(fill=False, edgecolor="red"))
+    fig.text(0.8, 0.2, "No edge", bbox=dict(facecolor="wheat", edgecolor="none"))
+    fig.text(0.5, 0.2, "Plain")
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    anns = {ann.text: ann for ann in plotly_fig.layout.annotations}
+
+    assert anns["Bold Italic"].font.weight == "bold"
+    assert anns["Bold Italic"].font.style == "italic"
+
+    assert anns["Semibold Oblique"].font.weight == 600
+    assert anns["Semibold Oblique"].font.style == "italic"
+
+    callout = anns["Callout"]
+    assert callout.font.weight == "bold"
+    assert callout.bgcolor == "rgba(245, 222, 179, 0.8)"
+    assert callout.bordercolor == "rgba(0, 0, 0, 0.8)"
+    assert callout.borderwidth == 1.5
+    assert callout.borderpad > 0
+
+    outline = anns["Outline only"]
+    assert outline.bgcolor is None
+    assert outline.bordercolor == "#FF0000"
+    assert outline.borderwidth == 1.0
+
+    no_edge = anns["No edge"]
+    assert no_edge.bgcolor == "#F5DEB3"
+    assert no_edge.bordercolor is None
+    assert no_edge.borderwidth == 0
+
+    plain = anns["Plain"]
+    assert plain.font.weight is None
+    assert plain.font.style is None
+    assert plain.bgcolor is None
+    assert plain.bordercolor is None
+
+
+def test_data_text_rotation_converts():
+    """Rotated data-coordinate text converts rotation both inside the axes
+    and when promoted to paper coordinates outside the axes limits."""
+    from matplotlylib.mpltools import display_to_paper
+
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    t_center = ax.text(
+        0.5, 0.5, "inside rotated 45", rotation=45, ha="center", va="center"
+    )
+    t_corner = ax.text(
+        0.2, 0.2, "corner rotated 30", rotation=30, ha="left", va="bottom"
+    )
+    t_outside = ax.text(
+        1.02, 0.5, "outside rotated 90", rotation=90, ha="left", va="center"
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    anns = {ann.text: ann for ann in plotly_fig.layout.annotations}
+
+    for text_obj, expected_angle in [(t_center, -45), (t_corner, -30)]:
+        ann = anns[text_obj.get_text()]
+        assert (ann.xref, ann.yref) == ("x", "y")
+        assert ann.textangle == expected_angle
+        assert (ann.xanchor, ann.yanchor) == ("center", "middle")
+        bbox = text_obj.get_window_extent()
+        exp_x, exp_y = ax.transData.inverted().transform(
+            ((bbox.x0 + bbox.x1) / 2, (bbox.y0 + bbox.y1) / 2)
+        )
+        assert abs(ann.x - exp_x) < 1e-6
+        assert abs(ann.y - exp_y) < 1e-6
+
+    ann_out = anns["outside rotated 90"]
+    assert (ann_out.xref, ann_out.yref) == ("paper", "paper")
+    assert ann_out.textangle == -90
+    assert (ann_out.xanchor, ann_out.yanchor) == ("center", "middle")
+    bbox_out = t_outside.get_window_extent()
+    exp_px, exp_py = display_to_paper(
+        (bbox_out.x0 + bbox_out.x1) / 2,
+        (bbox_out.y0 + bbox_out.y1) / 2,
+        plotly_fig.layout,
+    )
+    assert abs(ann_out.x - exp_px) < 1e-6
+    assert abs(ann_out.y - exp_py) < 1e-6
+
+
+def test_title_font_weight_and_style():
+    """Single-subplot and multi-subplot titles export fontweight and fontstyle."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    ax.set_title("Bold Italic Title", fontweight="bold", fontstyle="italic")
+
+    plotly_fig = mpl_to_plotly(fig)
+    assert plotly_fig.layout.title.font.weight == "bold"
+    assert plotly_fig.layout.title.font.style == "italic"
+
+    fig_plain, ax_plain = plt.subplots()
+    ax_plain.plot([0, 1], [0, 1])
+    ax_plain.set_title("Plain Title")
+
+    plotly_plain = mpl_to_plotly(fig_plain)
+    assert plotly_plain.layout.title.font.weight is None
+    assert plotly_plain.layout.title.font.style is None
+
+    fig_multi, (ax1, ax2) = plt.subplots(1, 2)
+    ax1.plot([0, 1], [0, 1])
+    ax2.plot([0, 1], [1, 0])
+    ax1.set_title("Semibold Oblique", fontweight="semibold", fontstyle="oblique")
+    ax2.set_title("Plain Subplot")
+
+    plotly_multi = mpl_to_plotly(fig_multi)
+    anns = {ann.text: ann for ann in plotly_multi.layout.annotations}
+    assert anns["Semibold Oblique"].font.weight == 600
+    assert anns["Semibold Oblique"].font.style == "italic"
+    assert anns["Plain Subplot"].font.weight is None
+    assert anns["Plain Subplot"].font.style is None
+
+
+def test_multi_subplot_titles_position_multiline_and_alignment():
+    """Multi-subplot titles do not double-transform pad, convert newlines to <br>,
+    and preserve horizontal/vertical alignment."""
+    from matplotlylib.mpltools import display_to_paper
+
+    fig, (ax1, ax2) = plt.subplots(1, 2)
+    ax1.plot([0, 1], [0, 1])
+    ax2.plot([0, 1], [1, 0])
+    t1 = ax1.set_title("Sine Wave\n(radians)")
+    t2 = ax2.set_title("Cosine Wave", pad=15, ha="left", va="top")
+    fig.suptitle("Trigonometric Functions")
+
+    plotly_fig = mpl_to_plotly(fig)
+    anns = {ann.text: ann for ann in plotly_fig.layout.annotations}
+
+    assert "Sine Wave<br>(radians)" in anns
+    ann1 = anns["Sine Wave<br>(radians)"]
+    x1_px, y1_px = t1.get_transform().transform(t1.get_unitless_position())
+    exp1_x, exp1_y = display_to_paper(x1_px, y1_px, plotly_fig.layout)
+    assert abs(ann1.x - exp1_x) < 1e-6
+    assert abs(ann1.y - exp1_y) < 1e-6
+    assert (ann1.xanchor, ann1.yanchor) == ("center", "bottom")
+    assert ann1.align == "center"
+
+    ann2 = anns["Cosine Wave"]
+    x2_px, y2_px = t2.get_transform().transform(t2.get_unitless_position())
+    exp2_x, exp2_y = display_to_paper(x2_px, y2_px, plotly_fig.layout)
+    assert abs(ann2.x - exp2_x) < 1e-6
+    assert abs(ann2.y - exp2_y) < 1e-6
+    assert (ann2.xanchor, ann2.yanchor) == ("left", "top")
+    assert ann2.align == "left"

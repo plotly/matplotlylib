@@ -10,6 +10,7 @@ import re
 
 import warnings
 import matplotlib.dates
+from matplotlib.font_manager import weight_dict as MPL_FONT_WEIGHTS
 
 from plotly.colors import hex_to_rgb
 
@@ -131,6 +132,32 @@ def convert_va(mpl_va):
         return None  # let plotly figure it out!
 
 
+def convert_font_weight(mpl_weight):
+    """Convert a matplotlib font weight to a plotly font weight."""
+    if mpl_weight is None:
+        return None
+    if isinstance(mpl_weight, str):
+        if mpl_weight == "bold":
+            return "bold"
+        mpl_weight = MPL_FONT_WEIGHTS.get(mpl_weight)
+        if mpl_weight is None:
+            return None
+    try:
+        weight = int(round(float(mpl_weight)))
+    except (TypeError, ValueError):
+        return None
+    if weight == 400:
+        return None
+    return min(max(weight, 1), 1000)
+
+
+def convert_font_style(mpl_style):
+    """Convert a matplotlib font style to a plotly font style."""
+    if mpl_style in ("italic", "oblique"):
+        return "italic"
+    return None
+
+
 def convert_x_domain(mpl_plot_bounds, mpl_max_x_bounds):
     """Map x dimension of current plot to plotly's domain space.
 
@@ -228,8 +255,11 @@ def get_axes_bounds(fig):
     box is then used to map mpl axes domains to plotly axes domains.
 
     """
+    axes = fig.get_axes()
+    if not axes:
+        return (0, 1), (0, 1)
     x_min, x_max, y_min, y_max = [], [], [], []
-    for axes_obj in fig.get_axes():
+    for axes_obj in axes:
         bounds = axes_obj.get_position().bounds
         x_min.append(bounds[0])
         x_max.append(bounds[0] + bounds[2])
@@ -682,4 +712,10 @@ SYMBOL_MAP = {
     "d": "diamond",
 }
 
-VA_MAP = {"center": "middle", "baseline": "bottom", "top": "top"}
+VA_MAP = {
+    "center": "middle",
+    "center_baseline": "middle",
+    "baseline": "bottom",
+    "bottom": "bottom",
+    "top": "top",
+}

@@ -194,6 +194,20 @@ def get_text_style(text):
     style["malign"] = text._multialignment  # text alignment when '\n' in text
     style["rotation"] = text.get_rotation()
     style["zorder"] = text.get_zorder()
+    style["fontweight"] = text.get_fontweight()
+    style["fontstyle"] = text.get_fontstyle()
+    bbox_patch = text.get_bbox_patch()
+    if bbox_patch is not None and bbox_patch.get_visible():
+        style["bbox"] = {
+            "facecolor": (
+                export_color(bbox_patch.get_facecolor())
+                if bbox_patch.get_fill()
+                else "none"
+            ),
+            "edgecolor": export_color(bbox_patch.get_edgecolor()),
+            "linewidth": bbox_patch.get_linewidth(),
+            "pad": getattr(bbox_patch.get_boxstyle(), "pad", None),
+        }
     return style
 
 

@@ -332,6 +332,10 @@ class PlotlyRenderer(Renderer):
             pad=0,
         )
         self.plotly_fig["layout"]["margin"] = margin
+        if not fig.get_axes():
+            self.plotly_fig["layout"].plot_bgcolor = "rgba(0,0,0,0)"
+            self.plotly_fig["layout"]["xaxis"] = go.layout.XAxis(visible=False)
+            self.plotly_fig["layout"]["yaxis"] = go.layout.YAxis(visible=False)
 
     def close_figure(self, fig):
         """Closes figure by cleaning up data and layout dictionaries.
@@ -1367,17 +1371,12 @@ class PlotlyRenderer(Renderer):
                     "        Skipping legend text annotation (using native legend)\n"
                 )
                 return
-            if props["coordinates"] != "data" or self.current_is_polar:
-                self.msg += "        Text object isn't on cartesian 'data' axes\n"
-                x_px, y_px = (
-                    props["mplobj"].get_transform().transform(props["position"])
-                )
-                x, y = mpltools.display_to_paper(x_px, y_px, self.plotly_fig["layout"])
-                xref = "paper"
-                yref = "paper"
-                xanchor = props["style"]["halign"]  # no difference here!
-                yanchor = mpltools.convert_va(props["style"]["valign"])
-            else:
+            textangle = None
+            text_obj = props["mplobj"]
+            xanchor = props["style"]["halign"]  # no difference here!
+            yanchor = mpltools.convert_va(props["style"]["valign"])
+            use_paper = props["coordinates"] != "data" or self.current_is_polar
+            if not use_paper:
                 self.msg += "        Text object is linked to 'data' coordinates\n"
                 x, y = props["position"]
                 axis_ct = self.axis_ct
@@ -1389,27 +1388,59 @@ class PlotlyRenderer(Renderer):
                 ):
                     xref = "x{0}".format(self.axis_ct)
                     yref = "y{0}".format(self.axis_ct)
+                    if props["style"]["rotation"] % 360:
+                        textangle = -props["style"]["rotation"]
+                        if xaxis["type"] == "linear" and yaxis["type"] == "linear":
+                            bbox = text_obj.get_window_extent()
+                            x, y = self.current_mpl_ax.transData.inverted().transform(
+                                ((bbox.x0 + bbox.x1) / 2, (bbox.y0 + bbox.y1) / 2)
+                            )
+                            xanchor, yanchor = "center", "middle"
                 else:
                     self.msg += (
                         "            Text object is outside "
                         "plotting area, making 'paper' reference.\n"
                     )
-                    x_px, y_px = (
-                        props["mplobj"].get_transform().transform(props["position"])
+                    use_paper = True
+            if use_paper:
+                if props["coordinates"] != "data" or self.current_is_polar:
+                    self.msg += "        Text object isn't on cartesian 'data' axes\n"
+                x_px, y_px = text_obj.get_transform().transform(
+                    text_obj.get_unitless_position()
+                )
+                if props["style"]["rotation"] % 360:
+                    # rotated text is placed by the center of its rotated
+                    # bounding box; plotly textangle is clockwise
+                    bbox = text_obj.get_window_extent()
+                    x_px = (bbox.x0 + bbox.x1) / 2
+                    y_px = (bbox.y0 + bbox.y1) / 2
+                    xanchor, yanchor = "center", "middle"
+                    textangle = -props["style"]["rotation"]
+                x, y = mpltools.display_to_paper(x_px, y_px, self.plotly_fig["layout"])
+                xref = "paper"
+                yref = "paper"
+            text = props["text"]
+            if isinstance(text, str):
+                text = text.replace("\r\n", "\n").replace("\n", "<br>")
+            bbox = props["style"].get("bbox")
+            bbox_kwargs = {}
+            if bbox is not None:
+                facecolor = _export_color(bbox["facecolor"])
+                if facecolor != "rgba(0,0,0,0)":
+                    bbox_kwargs["bgcolor"] = facecolor
+                edgecolor = _export_color(bbox["edgecolor"])
+                linewidth = bbox["linewidth"]
+                if edgecolor != "rgba(0,0,0,0)" and linewidth:
+                    bbox_kwargs["bordercolor"] = edgecolor
+                    bbox_kwargs["borderwidth"] = linewidth
+                else:
+                    bbox_kwargs["borderwidth"] = 0
+                if bbox.get("pad") is not None:
+                    bbox_kwargs["borderpad"] = max(
+                        0.0, float(bbox["pad"] * props["style"]["fontsize"])
                     )
-                    x, y = mpltools.display_to_paper(
-                        x_px, y_px, self.plotly_fig["layout"]
-                    )
-                    xref = "paper"
-                    yref = "paper"
-                xanchor = props["style"]["halign"]  # no difference here!
-                yanchor = mpltools.convert_va(props["style"]["valign"])
             annotation = go.layout.Annotation(
-                text=(
-                    str(props["text"])
-                    if isinstance(props["text"], str)
-                    else props["text"]
-                ),
+                text=text,
                 opacity=props["style"]["alpha"],
                 x=x,
                 y=y,
@@ -1418,11 +1449,17 @@ class PlotlyRenderer(Renderer):
                 align=align,
                 xanchor=xanchor,
                 yanchor=yanchor,
+                textangle=textangle,
                 showarrow=False,  # change this later?
                 font=go.layout.annotation.Font(
                     color=_export_color(props["style"]["color"]),
                     size=props["style"]["fontsize"],
+                    weight=mpltools.convert_font_weight(
+                        props["style"].get("fontweight")
+                    ),
+                    style=mpltools.convert_font_style(props["style"].get("fontstyle")),
                 ),
+                **bbox_kwargs,
             )
             self.plotly_fig["layout"]["annotations"] += (annotation,)
             self.msg += "    Heck, yeah I drew that annotation\n"
@@ -1454,33 +1491,70 @@ class PlotlyRenderer(Renderer):
 
         """
         self.msg += "        Attempting to draw a title\n"
+        text_obj = props["mplobj"]
+        x_px, y_px = text_obj.get_transform().transform(
+            text_obj.get_unitless_position()
+        )
+        text = props["text"]
+        if isinstance(text, str):
+            text = text.replace("\r\n", "\n").replace("\n", "<br>")
+        xanchor = props["style"]["halign"]
+        yanchor = mpltools.convert_va(props["style"]["valign"])
         if len(self.mpl_fig.axes) > 1:
             self.msg += "          More than one subplot, adding title as annotation\n"
-            x_px, y_px = props["mplobj"].get_transform().transform(props["position"])
             x, y = mpltools.display_to_paper(x_px, y_px, self.plotly_fig["layout"])
+            align = text_obj._multialignment or xanchor
             annotation = go.layout.Annotation(
-                text=props["text"],
+                text=text,
                 font=go.layout.annotation.Font(
                     color=_export_color(props["style"]["color"]),
                     size=props["style"]["fontsize"],
+                    weight=mpltools.convert_font_weight(
+                        props["style"].get("fontweight")
+                    ),
+                    style=mpltools.convert_font_style(props["style"].get("fontstyle")),
                 ),
                 xref="paper",
                 yref="paper",
                 x=x,
                 y=y,
-                xanchor="center",
-                yanchor="bottom",
+                align=align,
+                xanchor=xanchor,
+                yanchor=yanchor,
                 showarrow=False,  # no arrow for a title!
             )
             self.plotly_fig["layout"]["annotations"] += (annotation,)
         else:
             self.msg += "          Only one subplot found, adding as a plotly title\n"
-            self.plotly_fig["layout"]["title"] = props["text"]
-            title_font = dict(
-                size=props["style"]["fontsize"],
-                color=_export_color(props["style"]["color"]),
+            if isinstance(text, str) and "<br>" in text:
+                # Plotly layout.title ignores yanchor on multiline <br> text
+                # and always places line 1's baseline at y, stepping downward
+                # by 1.3 * fontsize per extra line.
+                n_extra_lines = text.count("<br>")
+                fontsize = props["style"]["fontsize"]
+                if yanchor == "bottom":
+                    y_px += n_extra_lines * 1.3 * fontsize
+                elif yanchor == "middle":
+                    y_px += (n_extra_lines * 1.3 / 2) * fontsize
+            x = min(max(float(x_px / self.plotly_fig["layout"]["width"]), 0.0), 1.0)
+            y = min(max(float(y_px / self.plotly_fig["layout"]["height"]), 0.0), 1.0)
+            self.plotly_fig["layout"]["title"] = go.layout.Title(
+                text=text,
+                font=dict(
+                    size=props["style"]["fontsize"],
+                    color=_export_color(props["style"]["color"]),
+                    weight=mpltools.convert_font_weight(
+                        props["style"].get("fontweight")
+                    ),
+                    style=mpltools.convert_font_style(props["style"].get("fontstyle")),
+                ),
+                xref="container",
+                yref="container",
+                x=x,
+                y=y,
+                xanchor=xanchor,
+                yanchor=yanchor,
             )
-            self.plotly_fig["layout"]["title_font"] = title_font
 
     def draw_xlabel(self, **props):
         """Add an xaxis label to the current subplot in layout dictionary.
