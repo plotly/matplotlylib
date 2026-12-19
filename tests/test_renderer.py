@@ -2188,6 +2188,154 @@ def test_plot3d_unlabeled_line_hidden_from_legend():
     assert unlabeled.showlegend is False
 
 
+def test_bar3d_converts():
+    """bar3d boxes convert to a flat-shaded mesh3d trace of the box faces
+    with per-vertex colors."""
+    x = np.arange(2)
+    y = np.arange(3)
+    xs, ys = np.meshgrid(x, y)
+    zs = np.random.rand(2, 3)
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection="3d")
+    ax.bar3d(xs.ravel(), ys.ravel(), np.zeros(6), 0.5, 0.5, zs.ravel())
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 1
+    trace = plotly_fig.data[0]
+    assert trace.type == "mesh3d"
+    # 6 bars x 6 faces x 4 corners, with two triangles per face
+    assert len(trace.x) == 144
+    assert len(trace.i) == 72
+    assert len(trace.vertexcolor) == 144
+    assert trace.flatshading is True
+    # the box corners span each bar's x/y footprint
+    assert sorted(set(round(v, 6) for v in trace.x)) == [0, 0.5, 1, 1.5]
+    assert sorted(set(round(v, 6) for v in trace.y)) == [
+        0,
+        0.5,
+        1,
+        1.5,
+        2,
+        2.5,
+    ]
+    assert min(trace.z) == 0
+
+
+def test_bar3d_disables_mesh_lighting():
+    """bar3d meshes disable plotly lighting since matplotlib shades the
+    faces itself."""
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection="3d")
+    ax.bar3d([0], [0], [0], 1, 1, 1)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    trace = plotly_fig.data[0]
+    assert trace.lighting.ambient == 1.0
+    assert trace.lighting.diffuse == 0.0
+    assert trace.lighting.specular == 0.0
+
+
+def test_bar3d_face_colors_follow_faces():
+    """bar3d face colors follow the bar3d face order."""
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection="3d")
+    ax.bar3d([0, 5], [0, 5], [0, 0], 1, 1, 1, color=["red", "blue"])
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    trace = plotly_fig.data[0]
+    colors = trace.vertexcolor
+
+    def rgb(color):
+        return tuple(int(x) for x in color[5:-1].split(",")[:3])
+
+    first_bar = [rgb(c) for c in colors[:24]]
+    second_bar = [rgb(c) for c in colors[24:]]
+    assert all(r > b for r, g, b in first_bar)
+    assert all(b > r for r, g, b in second_bar)
+
+
+@pytest.mark.parametrize(
+    "x, dx, dz",
+    [
+        # a histogram with an empty bin has a zero-height bar
+        ([0, 1, 2], 0.5, [1, 0, 2]),
+        # bars a ten-millionth of a unit wide
+        ([0, 1e-6, 2e-6], 1e-7, [1, 2, 3]),
+    ],
+)
+def test_bar3d_flat_and_tiny_bars_convert(x, dx, dz):
+    """bar3d collections with zero-height or tiny bars convert every bar."""
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection="3d")
+    ax.bar3d(x, [0, 0, 0], [0, 0, 0], dx, dx, dz)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert len(plotly_fig.data) == 1
+    trace = plotly_fig.data[0]
+    assert trace.type == "mesh3d"
+    # 3 bars x 6 faces x 4 corners
+    assert len(trace.x) == 72
+    np.testing.assert_allclose(sorted(set(trace.z)), sorted(set([0] + dz)))
+
+
+def test_bar3d_edges_convert_to_lines():
+    """bar3d edge colors convert to a scatter3d trace outlining every face,
+    one trace per edge color."""
+    fig = plt.figure()
+    ax = fig.add_subplot(121, projection="3d")
+    ax.bar3d([0, 2], [0, 0], [0, 0], 1, 1, [1, 2], edgecolor="k", linewidth=2)
+    ax2 = fig.add_subplot(122, projection="3d")
+    ax2.bar3d(
+        [0],
+        [0],
+        [0],
+        1,
+        1,
+        1,
+        edgecolor=["red"] * 3 + ["blue"] * 3,
+    )
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    mesh, edges, mesh2, *edges2 = plotly_fig.data
+    assert mesh.type == mesh2.type == "mesh3d"
+    assert edges.type == "scatter3d"
+    assert edges.mode == "lines"
+    assert edges.line.color == "rgba(0,0,0,1.0)"
+    assert edges.line.width == 2
+    assert edges.scene == mesh.scene
+    # 2 bars x 6 faces, each a closed loop of 5 points and a gap
+    assert len(edges.x) == 12 * 6
+    loop = list(zip(edges.x, edges.y, edges.z))[:5]
+    assert loop[0] == loop[4]
+    assert {tuple(round(c, 6) for c in v) for v in loop[:4]} == {
+        (0, 0, 0),
+        (0, 1, 0),
+        (1, 1, 0),
+        (1, 0, 0),
+    }
+    assert edges.x[5] is None
+    assert [e.line.color for e in edges2] == ["rgba(255,0,0,1.0)", "rgba(0,0,255,1.0)"]
+    assert [len(e.x) for e in edges2] == [3 * 6, 3 * 6]
+    assert all(e.scene == mesh2.scene for e in edges2)
+
+
+@pytest.mark.parametrize("kwargs", [{}, {"edgecolor": "none"}])
+def test_bar3d_without_edges_has_only_mesh(kwargs):
+    """bar3d boxes with face-colored or 'none' edges convert to a lone mesh."""
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection="3d")
+    ax.bar3d([0], [0], [0], 1, 1, 1, **kwargs)
+
+    plotly_fig = mpl_to_plotly(fig)
+
+    assert [t.type for t in plotly_fig.data] == ["mesh3d"]
+
+
 def test_plot3d_axis_title_fonts():
     """3D axis titles export the font size and color of the axis labels."""
     fig = plt.figure()

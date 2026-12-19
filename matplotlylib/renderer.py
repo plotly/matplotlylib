@@ -12,6 +12,7 @@ import warnings
 
 import matplotlib.patches as mpatches
 from matplotlib import lines as mlines
+import matplotlib.collections as mcollections
 from matplotlib import colors as mcolors
 from matplotlib import ticker as mticker
 from matplotlib import transforms
@@ -212,6 +213,35 @@ def _legend_label(label):
     if not label or (isinstance(label, str) and label.startswith("_")):
         return None, False
     return label, None
+
+
+def _poly3d_faces(collection):
+    """Return the 3D faces of a Poly3DCollection and the mask of their padding.
+
+    The faces are an (n_faces, n_vertices, 3) array.  Faces with fewer than
+    n_vertices vertices are padded, and the mask is True at the padding.
+    matplotlib 3.11 holds the faces in ``_faces`` and ``_invalid_vertices``;
+    matplotlib 3.10 holds their vertices stacked in ``_vec``, one slice of
+    ``_segslices`` per face.  Collections without 3D faces give (None, None).
+    """
+    faces = getattr(collection, "_faces", None)
+    if faces is not None:
+        invalid = np.broadcast_to(
+            getattr(collection, "_invalid_vertices", False), faces.shape[:2]
+        )
+        return faces, invalid
+    # TODO: remove the _vec branch once pyproject.toml requires matplotlib>=3.11
+    vec = getattr(collection, "_vec", None)
+    slices = getattr(collection, "_segslices", None)
+    if vec is None or slices is None:
+        return None, None
+    lengths = np.array([s.stop - s.start for s in slices], dtype=int)
+    n_vertices = int(lengths.max(initial=0))
+    faces = np.full((len(slices), n_vertices, 3), np.nan)
+    for index, face_slice in enumerate(slices):
+        faces[index, : lengths[index]] = vec[:3, face_slice].T
+    invalid = np.arange(n_vertices) >= lengths[:, None]
+    return faces, invalid
 
 
 def _convert_collection_dash(linestyle):
@@ -1237,7 +1267,16 @@ class PlotlyRenderer(Renderer):
 
         """
         self.msg += "    Attempting to draw a path collection\n"
-        if self.current_is_3d:
+        if self.current_is_3d and isinstance(
+            props["mplobj"], mcollections.PolyCollection
+        ):
+            if not self._draw_bar3d(props):
+                self.msg += "    3d path collection is not bar3d boxes, not drawing\n"
+                warnings.warn(
+                    "3d path collections other than bar3d are not "
+                    "supported yet. Not drawing."
+                )
+        elif self.current_is_3d:
             self.msg += "    3d path collection, not drawing\n"
             warnings.warn("3d path collections are not supported yet. Not drawing.")
         elif props["offset_coordinates"] == "data":
@@ -1266,6 +1305,102 @@ class PlotlyRenderer(Renderer):
                 "world. I totally don't know what to do with "
                 "it yet! Plotly can only import path "
                 "collections linked to 'data' coordinates"
+            )
+
+    def _draw_bar3d(self, props):
+        """Draw a bar3d collection as a mesh3d trace of the box faces.
+
+        matplotlib's bar3d appends the six faces of each bar consecutively.
+        Each group of six faces whose corners form an axis-aligned box is
+        drawn as flat-shaded mesh faces.
+        Returns True when the whole collection is such a set of boxes, and
+        False otherwise.
+        """
+        mplobj = props["mplobj"]
+        faces, _ = _poly3d_faces(mplobj)
+        if faces is None or len(faces) == 0 or faces.shape[1] != 4:
+            return False
+        if len(faces) % 6 != 0:
+            return False
+        # _facecolor3d holds the (possibly shaded) face colors in the order
+        # of the faces; get_facecolors() returns them depth-sorted
+        colors3d = getattr(mplobj, "_facecolor3d", None)
+        if colors3d is None or len(colors3d) != len(faces):
+            return False
+        facecolors = mpltools.convert_rgba_array(colors3d)
+        if not isinstance(facecolors, list):
+            return False
+        verts = []
+        vertexcolor = []
+        triangles = []
+        for start in range(0, len(faces), 6):
+            box = faces[start : start + 6]
+            # the corners of an axis-aligned box take at most two values
+            # per coordinate (one for a zero-size side)
+            if any(len(np.unique(box[..., axis])) > 2 for axis in range(3)):
+                return False
+            for face_index, face in enumerate(box):
+                base = len(verts)
+                for vertex in face:
+                    verts.append(vertex)
+                    vertexcolor.append(facecolors[start + face_index])
+                triangles.append((base, base + 1, base + 2))
+                triangles.append((base, base + 2, base + 3))
+        self.plotly_fig.add_trace(
+            go.Mesh3d(
+                x=[v[0] for v in verts],
+                y=[v[1] for v in verts],
+                z=[v[2] for v in verts],
+                i=[t[0] for t in triangles],
+                j=[t[1] for t in triangles],
+                k=[t[2] for t in triangles],
+                vertexcolor=vertexcolor,
+                flatshading=True,
+                # matplotlib shades the faces itself, so disable plotly's
+                # lighting to keep the colors as-is
+                lighting=go.mesh3d.Lighting(ambient=1.0, diffuse=0.0, specular=0.0),
+                scene=self.current_3d_subplot,
+            )
+        )
+        self._draw_poly3d_edges(mplobj, faces)
+        self.msg += "    Heck yeah, I drew that 3d bar chart\n"
+        return True
+
+    def _draw_poly3d_edges(self, mplobj, faces):
+        """Draw the edges of 3d polygon faces as scatter3d line traces.
+
+        Each face is outlined by a closed loop, and the loops are split by
+        gaps into one trace per edge color. The outlined faces are those with
+        a nonzero edge alpha in collections that carry their own edge colors.
+        """
+        edges3d = getattr(mplobj, "_edgecolor3d", [])
+        if len(edges3d) == 0:
+            return
+        edgecolors = mpltools.convert_rgba_array(edges3d)
+        if not isinstance(edgecolors, list):
+            edgecolors = [edgecolors]
+        loops = {}
+        for face_index, face in enumerate(faces):
+            index = face_index % len(edges3d)
+            if edges3d[index][3] == 0:
+                continue
+            loop = loops.setdefault(edgecolors[index], ([], [], []))
+            for coords, values in zip(loop, zip(*face, face[0])):
+                coords.extend(values)
+                coords.append(None)
+        width = mplobj.get_linewidth()[0]
+        for color, (x, y, z) in loops.items():
+            self.plotly_fig.add_trace(
+                go.Scatter3d(
+                    x=x,
+                    y=y,
+                    z=z,
+                    mode="lines",
+                    line=go.scatter3d.Line(color=color, width=width),
+                    showlegend=False,
+                    hoverinfo="skip",
+                    scene=self.current_3d_subplot,
+                )
             )
 
     def _draw_line_collection(self, props):
