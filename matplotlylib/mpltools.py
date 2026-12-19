@@ -96,6 +96,10 @@ def convert_dash(mpl_dash):
 
 def convert_path(path):
     code = tuple(path[1])
+    if code == ("M", "L") and len(path[0]) == 2:
+        dx = abs(path[0][1][0] - path[0][0][0])
+        dy = abs(path[0][1][1] - path[0][0][1])
+        return "_" if dx > dy else "|"
     if code in PATH_MAP:
         return PATH_MAP[code]
     else:
@@ -680,6 +684,8 @@ SYMBOL_MAP = {
     "*": "star",
     "D": "diamond",
     "d": "diamond",
+    "|": "line-ns-open",
+    "_": "line-ew-open",
 }
 
 VA_MAP = {"center": "middle", "baseline": "bottom", "top": "top"}

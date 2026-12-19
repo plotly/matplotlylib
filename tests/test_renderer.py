@@ -1337,10 +1337,21 @@ def test_polar_errorbar_dashed_lines():
     assert plotly_fig.data[0].line.dash == ",".join(f"{d:g}px" for d in dashes)
 
 
-@pytest.mark.parametrize("marker", ["|", "_", 0, 1, 2, 3])
-def test_polar_scatter_line_markers_convert(marker):
+@pytest.mark.parametrize(
+    "marker, expected_symbol",
+    [
+        ("|", "line-ns-open"),
+        ("_", "line-ew-open"),
+        (0, "line-ew-open"),
+        (1, "line-ew-open"),
+        (2, "line-ns-open"),
+        (3, "line-ns-open"),
+    ],
+)
+def test_polar_scatter_line_markers_convert(marker, expected_symbol):
     """Polar scatter plots with 2-point markers ('|', '_', ticks) convert
-    as marker traces rather than crashing in polar error bar cap handling."""
+    as oriented line marker traces rather than crashing in polar error bar
+    cap handling."""
     theta = [0.5, 1.5, 2.5]
     r = [0.4, 0.7, 0.5]
     fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
@@ -1353,6 +1364,7 @@ def test_polar_scatter_line_markers_convert(marker):
     assert trace.type == "scatterpolar"
     assert trace.subplot == "polar"
     assert trace.mode == "markers"
+    assert trace.marker.symbol == expected_symbol
     assert np.allclose(trace.theta, np.degrees(theta))
     assert np.allclose(trace.r, r)
 
@@ -1466,11 +1478,16 @@ def test_polar_line_collection_applies_blended_and_composite_transforms():
     assert np.allclose(affine_trace.r, [50.0, 80.0])
 
 
-@pytest.mark.parametrize("marker", ["|", "_"])
-def test_polar_plot_pipe_and_underscore_markers_keep_single_trace_and_legend(marker):
+@pytest.mark.parametrize(
+    "marker, expected_symbol",
+    [("|", "line-ns-open"), ("_", "line-ew-open")],
+)
+def test_polar_plot_pipe_and_underscore_markers_keep_single_trace_and_legend(
+    marker, expected_symbol
+):
     """Regular polar marker-only plots with '|' or '_' export as a single
-    marker trace that keeps its legend label instead of being split as error
-    bar caps."""
+    marker trace with the matching line symbol and keep their legend label
+    instead of being split as error bar caps."""
     theta = [0.5, 1.5, 2.5, 3.5]
     r = [0.4, 0.6, 0.8, 0.5]
     fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
@@ -1484,6 +1501,7 @@ def test_polar_plot_pipe_and_underscore_markers_keep_single_trace_and_legend(mar
     trace = plotly_fig.data[0]
     assert trace.type == "scatterpolar"
     assert trace.mode == "markers"
+    assert trace.marker.symbol == expected_symbol
     assert trace.name == "Tick markers"
     assert trace.showlegend is not False
     assert np.allclose(trace.theta, np.degrees(theta))
