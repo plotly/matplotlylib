@@ -2,6 +2,7 @@
 Utility Routines for Working with Matplotlib Objects
 ====================================================
 """
+
 import itertools
 import io
 import base64
@@ -22,38 +23,46 @@ from .convertors import StrMethodTickFormatterConvertor
 def export_color(color):
     """Convert matplotlib color code to hex color or RGBA color"""
     if color is None or colorConverter.to_rgba(color)[3] == 0:
-        return 'none'
+        return "none"
     elif colorConverter.to_rgba(color)[3] == 1:
         rgb = colorConverter.to_rgb(color)
-        return '#{0:02X}{1:02X}{2:02X}'.format(*(int(255 * c) for c in rgb))
+        return "#{0:02X}{1:02X}{2:02X}".format(*(int(255 * c) for c in rgb))
     else:
         c = colorConverter.to_rgba(color)
-        return "rgba(" + ", ".join(str(int(np.round(val * 255)))
-                                        for val in c[:3])+', '+str(c[3])+")"
+        return (
+            "rgba("
+            + ", ".join(str(int(np.round(val * 255))) for val in c[:3])
+            + ", "
+            + str(c[3])
+            + ")"
+        )
 
 
 def _many_to_one(input_dict):
     """Convert a many-to-one mapping to a one-to-one mapping"""
-    return dict((key, val)
-                for keys, val in input_dict.items()
-                for key in keys)
+    return dict((key, val) for keys, val in input_dict.items() for key in keys)
 
-LINESTYLES = _many_to_one({('solid', '-', (None, None)): 'none',
-                           ('dashed', '--'): "6,6",
-                           ('dotted', ':'): "2,2",
-                           ('dashdot', '-.'): "4,4,2,4",
-                           ('', ' ', 'None', 'none'): None})
+
+LINESTYLES = _many_to_one(
+    {
+        ("solid", "-", (None, None)): "none",
+        ("dashed", "--"): "6,6",
+        ("dotted", ":"): "2,2",
+        ("dashdot", "-."): "4,4,2,4",
+        ("", " ", "None", "none"): None,
+    }
+)
 
 
 def dasharray_from_linestyle(ls):
     if ls is None:
-        return LINESTYLES['solid']
+        return LINESTYLES["solid"]
     if isinstance(ls, tuple) and len(ls) == 2:  # NOTE: No support for offset yet.
-        return ','.join(str(val) for val in ls[1]) if ls[1] else LINESTYLES['solid']
-    dasharray = LINESTYLES.get(ls, 'not found')
-    if dasharray == 'not found':
+        return ",".join(str(val) for val in ls[1]) if ls[1] else LINESTYLES["solid"]
+    dasharray = LINESTYLES.get(ls, "not found")
+    if dasharray == "not found":
         warnings.warn(f"line style '{ls}' not understood: defaulting to solid")
-        dasharray = LINESTYLES['solid']
+        dasharray = LINESTYLES["solid"]
     return dasharray
 
 
@@ -71,7 +80,7 @@ def get_dasharray(obj):
     dasharray : string
         The HTML/SVG dasharray code associated with the object.
     """
-    if dashseq := getattr(obj, '_dashSeq', None):
+    if dashseq := getattr(obj, "_dashSeq", None):
         return dasharray_from_linestyle(dashseq)
 
     ls = obj.get_linestyle()
@@ -94,11 +103,13 @@ def get_dasharray_list(collection):
     return [dasharray_from_linestyle(ls) for ls in linestyles]
 
 
-PATH_DICT = {Path.LINETO: 'L',
-             Path.MOVETO: 'M',
-             Path.CURVE3: 'S',
-             Path.CURVE4: 'C',
-             Path.CLOSEPOLY: 'Z'}
+PATH_DICT = {
+    Path.LINETO: "L",
+    Path.MOVETO: "M",
+    Path.CURVE3: "S",
+    Path.CURVE4: "C",
+    Path.CLOSEPOLY: "Z",
+}
 
 
 def SVG_path(path, transform=None, simplify=False):
@@ -125,10 +136,10 @@ def SVG_path(path, transform=None, simplify=False):
     if transform is not None:
         path = path.transformed(transform)
 
-    vc_tuples = [(vertices if path_code != Path.CLOSEPOLY else [],
-                  PATH_DICT[path_code])
-                 for (vertices, path_code)
-                 in path.iter_segments(simplify=simplify)]
+    vc_tuples = [
+        (vertices if path_code != Path.CLOSEPOLY else [], PATH_DICT[path_code])
+        for (vertices, path_code) in path.iter_segments(simplify=simplify)
+    ]
 
     if not vc_tuples:
         # empty path is a special case
@@ -142,70 +153,70 @@ def SVG_path(path, transform=None, simplify=False):
 def get_path_style(path, fill=True):
     """Get the style dictionary for matplotlib path objects"""
     style = {}
-    style['alpha'] = path.get_alpha()
-    if style['alpha'] is None:
-        style['alpha'] = 1
-    style['edgecolor'] = export_color(path.get_edgecolor())
+    style["alpha"] = path.get_alpha()
+    if style["alpha"] is None:
+        style["alpha"] = 1
+    style["edgecolor"] = export_color(path.get_edgecolor())
     if fill:
-        style['facecolor'] = export_color(path.get_facecolor())
+        style["facecolor"] = export_color(path.get_facecolor())
     else:
-        style['facecolor'] = 'none'
-    style['edgewidth'] = path.get_linewidth()
-    style['dasharray'] = get_dasharray(path)
-    style['zorder'] = path.get_zorder()
+        style["facecolor"] = "none"
+    style["edgewidth"] = path.get_linewidth()
+    style["dasharray"] = get_dasharray(path)
+    style["zorder"] = path.get_zorder()
     return style
 
 
 def get_line_style(line):
     """Get the style dictionary for matplotlib line objects"""
     style = {}
-    style['alpha'] = line.get_alpha()
-    if style['alpha'] is None:
-        style['alpha'] = 1
-    style['color'] = export_color(line.get_color())
-    style['linewidth'] = line.get_linewidth()
-    style['dasharray'] = get_dasharray(line)
-    style['zorder'] = line.get_zorder()
-    style['drawstyle'] = line.get_drawstyle()
+    style["alpha"] = line.get_alpha()
+    if style["alpha"] is None:
+        style["alpha"] = 1
+    style["color"] = export_color(line.get_color())
+    style["linewidth"] = line.get_linewidth()
+    style["dasharray"] = get_dasharray(line)
+    style["zorder"] = line.get_zorder()
+    style["drawstyle"] = line.get_drawstyle()
     return style
 
 
 def get_marker_style(line):
     """Get the style dictionary for matplotlib marker objects"""
     style = {}
-    style['alpha'] = line.get_alpha()
-    if style['alpha'] is None:
-        style['alpha'] = 1
+    style["alpha"] = line.get_alpha()
+    if style["alpha"] is None:
+        style["alpha"] = 1
 
-    style['facecolor'] = export_color(line.get_markerfacecolor())
-    style['edgecolor'] = export_color(line.get_markeredgecolor())
-    style['edgewidth'] = line.get_markeredgewidth()
+    style["facecolor"] = export_color(line.get_markerfacecolor())
+    style["edgecolor"] = export_color(line.get_markeredgecolor())
+    style["edgewidth"] = line.get_markeredgewidth()
 
-    style['marker'] = line.get_marker()
+    style["marker"] = line.get_marker()
     markerstyle = MarkerStyle(line.get_marker())
     markersize = line.get_markersize()
-    markertransform = (markerstyle.get_transform()
-                       + Affine2D().scale(markersize, -markersize))
-    style['markerpath'] = SVG_path(markerstyle.get_path(),
-                                   markertransform)
-    style['markersize'] = markersize
-    style['zorder'] = line.get_zorder()
+    markertransform = markerstyle.get_transform() + Affine2D().scale(
+        markersize, -markersize
+    )
+    style["markerpath"] = SVG_path(markerstyle.get_path(), markertransform)
+    style["markersize"] = markersize
+    style["zorder"] = line.get_zorder()
     return style
 
 
 def get_text_style(text):
     """Return the text style dict for a text instance"""
     style = {}
-    style['alpha'] = text.get_alpha()
-    if style['alpha'] is None:
-        style['alpha'] = 1
-    style['fontsize'] = text.get_size()
-    style['color'] = export_color(text.get_color())
-    style['halign'] = text.get_horizontalalignment()  # left, center, right
-    style['valign'] = text.get_verticalalignment()  # baseline, center, top
-    style['malign'] = text._multialignment # text alignment when '\n' in text
-    style['rotation'] = text.get_rotation()
-    style['zorder'] = text.get_zorder()
+    style["alpha"] = text.get_alpha()
+    if style["alpha"] is None:
+        style["alpha"] = 1
+    style["fontsize"] = text.get_size()
+    style["color"] = export_color(text.get_color())
+    style["halign"] = text.get_horizontalalignment()  # left, center, right
+    style["valign"] = text.get_verticalalignment()  # baseline, center, top
+    style["malign"] = text._multialignment  # text alignment when '\n' in text
+    style["rotation"] = text.get_rotation()
+    style["zorder"] = text.get_zorder()
     return style
 
 
@@ -216,185 +227,210 @@ def get_axis_properties(axis):
 
     if isinstance(axis, matplotlib.axis.XAxis):
         if (
-            axis.get_ticks_position() == 'top'
-            or axis.get_label_position() == 'top'
+            axis.get_ticks_position() == "top"
+            or axis.get_label_position() == "top"
             or (
-                tick_params.get('labeltop', False)
-                and not tick_params.get('labelbottom', False)
+                tick_params.get("labeltop", False)
+                and not tick_params.get("labelbottom", False)
             )
-            or (tick_params.get('top', False) and not tick_params.get('bottom', False))
-            or not tick_params.get('label1On', True)
+            or (tick_params.get("top", False) and not tick_params.get("bottom", False))
+            or not tick_params.get("label1On", True)
         ):
-            props['position'] = "top"
+            props["position"] = "top"
         else:
-            props['position'] = "bottom"
+            props["position"] = "bottom"
     elif isinstance(axis, matplotlib.axis.YAxis):
         if (
-            axis.get_ticks_position() == 'right'
-            or axis.get_label_position() == 'right'
+            axis.get_ticks_position() == "right"
+            or axis.get_label_position() == "right"
             or (
-                tick_params.get('labelright', False)
-                and not tick_params.get('labelleft', False)
+                tick_params.get("labelright", False)
+                and not tick_params.get("labelleft", False)
             )
-            or (tick_params.get('right', False) and not tick_params.get('left', False))
-            or not tick_params.get('label1On', True)
+            or (tick_params.get("right", False) and not tick_params.get("left", False))
+            or not tick_params.get("label1On", True)
         ):
-            props['position'] = "right"
+            props["position"] = "right"
         else:
-            props['position'] = "left"
+            props["position"] = "left"
     else:
         raise ValueError("{0} should be an Axis instance".format(axis))
 
     # Use tick values if appropriate
     locator = axis.get_major_locator()
     tick_locs = list(locator())  # We'll use them later in some cases.
-    props['nticks'] = len(tick_locs)
-    props['tickvalues'] = tick_locs if isinstance(locator, ticker.FixedLocator) else None
+    props["nticks"] = len(tick_locs)
+    props["tickvalues"] = (
+        tick_locs if isinstance(locator, ticker.FixedLocator) else None
+    )
 
     # Find tick formats
-    props['tickformat_formatter'] = ""
+    props["tickformat_formatter"] = ""
     formatter = axis.get_major_formatter()
     if isinstance(formatter, ticker.NullFormatter):
-        props['tickformat'] = ""
+        props["tickformat"] = ""
     elif isinstance(formatter, ticker.StrMethodFormatter):
         convertor = StrMethodTickFormatterConvertor(formatter)
-        props['tickformat'] = convertor.output
-        props['tickformat_formatter'] = "str_method"
+        props["tickformat"] = convertor.output
+        props["tickformat_formatter"] = "str_method"
     elif isinstance(formatter, ticker.PercentFormatter):
-        props['tickformat'] = {
+        props["tickformat"] = {
             "xmax": formatter.xmax,
             "decimals": formatter.decimals,
             "symbol": formatter.symbol,
         }
-        props['tickformat_formatter'] = "percent"
-    elif hasattr(ticker, 'IndexFormatter') and isinstance(formatter, ticker.IndexFormatter):
+        props["tickformat_formatter"] = "percent"
+    elif hasattr(ticker, "IndexFormatter") and isinstance(
+        formatter, ticker.IndexFormatter
+    ):
         # IndexFormatter was dropped in matplotlib 3.5
-        props['tickformat'] = [text.get_text() for text in axis.get_ticklabels()]
-        props['tickformat_formatter'] = "index"
+        props["tickformat"] = [text.get_text() for text in axis.get_ticklabels()]
+        props["tickformat_formatter"] = "index"
     elif isinstance(formatter, ticker.FixedFormatter):
-        props['tickformat'] = list(formatter.seq)
-        props['tickformat_formatter'] = "fixed"
+        props["tickformat"] = list(formatter.seq)
+        props["tickformat_formatter"] = "fixed"
     elif isinstance(formatter, ticker.FuncFormatter):
-        # It's impossible for JS to re-run our function, so run it now and save as Fixed.
-        if props['tickvalues'] is None:
-            props['tickvalues'] = tick_locs
-        props['tickformat'] = [formatter(value, i) for i, value in enumerate(props['tickvalues'])]
-        props['tickformat_formatter'] = "fixed"
+        # It's impossible for JS to re-run our function, so run it now and
+        # save as Fixed.
+        if props["tickvalues"] is None:
+            props["tickvalues"] = tick_locs
+        props["tickformat"] = [
+            formatter(value, i) for i, value in enumerate(props["tickvalues"])
+        ]
+        props["tickformat_formatter"] = "fixed"
     elif not any(label.get_visible() for label in axis.get_ticklabels()):
-        props['tickformat'] = ""
+        props["tickformat"] = ""
     else:
-        props['tickformat'] = None
+        props["tickformat"] = None
 
     # Get axis scale
-    props['scale'] = axis.get_scale()
+    props["scale"] = axis.get_scale()
 
     # Get major tick label size and color (assumes that's all we really
     # care about!)
     labels = axis.get_ticklabels()
     if labels:
-        props['fontsize'] = labels[0].get_fontsize()
-        props['fontcolor'] = export_color(labels[0].get_color())
+        props["fontsize"] = labels[0].get_fontsize()
+        props["fontcolor"] = export_color(labels[0].get_color())
     else:
-        props['fontsize'] = None
-        props['fontcolor'] = None
+        props["fontsize"] = None
+        props["fontcolor"] = None
 
     # Get associated grid
-    props['grid'] = get_grid_style(axis)
+    props["grid"] = get_grid_style(axis)
 
     # get axis visibility
-    props['visible'] = axis.get_visible()
+    props["visible"] = axis.get_visible()
 
     return props
 
 
 def get_grid_style(axis):
     gridlines = axis.get_gridlines()
-    if axis.get_tick_params()['gridOn'] and len(gridlines) > 0:
+    if axis.get_tick_params()["gridOn"] and len(gridlines) > 0:
         color = export_color(gridlines[0].get_color())
         alpha = gridlines[0].get_alpha()
         dasharray = get_dasharray(gridlines[0])
         linewidth = gridlines[0].get_linewidth()
-        return dict(gridOn=True,
-                    color=color,
-                    dasharray=dasharray,
-                    linewidth=linewidth,
-                    alpha=alpha)
+        return dict(
+            gridOn=True,
+            color=color,
+            dasharray=dasharray,
+            linewidth=linewidth,
+            alpha=alpha,
+        )
     else:
         return {"gridOn": False}
 
 
 def get_figure_properties(fig):
-    return {'figwidth': fig.get_figwidth(),
-            'figheight': fig.get_figheight(),
-            'dpi': fig.dpi,
-            'figbg': export_color(fig.patch.get_facecolor())}
+    return {
+        "figwidth": fig.get_figwidth(),
+        "figheight": fig.get_figheight(),
+        "dpi": fig.dpi,
+        "figbg": export_color(fig.patch.get_facecolor()),
+    }
 
 
 def get_axes_properties(ax):
-    props = {'axesbg': export_color(ax.patch.get_facecolor()),
-             'axesbgalpha': ax.patch.get_alpha(),
-             'bounds': ax.get_position().bounds,
-             'dynamic': ax.get_navigate(),
-             'axison': ax.axison,
-             'frame_on': ax.get_frame_on(),
-             'patch_visible':ax.patch.get_visible(),
-             'axes': [get_axis_properties(ax.xaxis),
-                      get_axis_properties(ax.yaxis)]}
+    props = {
+        "axesbg": export_color(ax.patch.get_facecolor()),
+        "axesbgalpha": ax.patch.get_alpha(),
+        "bounds": ax.get_position().bounds,
+        "dynamic": ax.get_navigate(),
+        "axison": ax.axison,
+        "frame_on": ax.get_frame_on(),
+        "patch_visible": ax.patch.get_visible(),
+        "axes": [get_axis_properties(ax.xaxis), get_axis_properties(ax.yaxis)],
+    }
 
-    if getattr(ax, 'name', None) == 'polar':
-        frame = ax.spines.get('polar')
+    if getattr(ax, "name", None) == "polar":
+        frame = ax.spines.get("polar")
         if frame is not None:
-            props['polar_frame'] = {
-                'color': export_color(frame.get_edgecolor()),
-                'linewidth': frame.get_linewidth(),
-                'visible': frame.get_visible(),
+            props["polar_frame"] = {
+                "color": export_color(frame.get_edgecolor()),
+                "linewidth": frame.get_linewidth(),
+                "visible": frame.get_visible(),
             }
         else:
-            props['polar_frame'] = None
+            props["polar_frame"] = None
 
-    for axname in ['x', 'y']:
-        axis = getattr(ax, axname + 'axis')
-        domain = getattr(ax, 'get_{0}lim'.format(axname))()
+    for axname in ["x", "y"]:
+        axis = getattr(ax, axname + "axis")
+        domain = getattr(ax, "get_{0}lim".format(axname))()
         lim = domain
         if (
             (
-                hasattr(matplotlib.dates, '_SwitchableDateConverter') and
-                isinstance(axis.get_converter(), matplotlib.dates._SwitchableDateConverter)
-            ) or (
-                hasattr(matplotlib.dates, 'DateConverter') and
-                isinstance(axis.get_converter(), matplotlib.dates.DateConverter)
-            ) or (
-                hasattr(matplotlib.dates, 'ConciseDateConverter') and
-                isinstance(axis.get_converter(), matplotlib.dates.ConciseDateConverter)
+                hasattr(matplotlib.dates, "_SwitchableDateConverter")
+                and isinstance(
+                    axis.get_converter(), matplotlib.dates._SwitchableDateConverter
+                )
+            )
+            or (
+                hasattr(matplotlib.dates, "DateConverter")
+                and isinstance(axis.get_converter(), matplotlib.dates.DateConverter)
+            )
+            or (
+                hasattr(matplotlib.dates, "ConciseDateConverter")
+                and isinstance(
+                    axis.get_converter(), matplotlib.dates.ConciseDateConverter
+                )
             )
         ):
-            scale = 'date'
+            scale = "date"
             # pandas plots regular time series at period ordinals, which are not
             # matplotlib dates. Recognize its converter by name, since pandas
             # has moved the class between private modules.
             if type(axis.get_converter()).__name__ == "PeriodConverter":
                 import pandas as pd
 
-                _dates = [pd.Period(ordinal=int(d), freq=axis.freq)
-                          for d in domain]
-                domain = [(d.year, d.month - 1, d.day,
-                           d.hour, d.minute, d.second, 0)
-                          for d in _dates]
+                _dates = [pd.Period(ordinal=int(d), freq=axis.freq) for d in domain]
+                domain = [
+                    (d.year, d.month - 1, d.day, d.hour, d.minute, d.second, 0)
+                    for d in _dates
+                ]
             else:
-                domain = [(d.year, d.month - 1, d.day,
-                           d.hour, d.minute, d.second,
-                           d.microsecond * 1E-3)
-                          for d in matplotlib.dates.num2date(domain)]
+                domain = [
+                    (
+                        d.year,
+                        d.month - 1,
+                        d.day,
+                        d.hour,
+                        d.minute,
+                        d.second,
+                        d.microsecond * 1e-3,
+                    )
+                    for d in matplotlib.dates.num2date(domain)
+                ]
         else:
             scale = axis.get_scale()
 
-        if scale not in ['date', 'linear', 'log']:
-            raise ValueError("Unknown axis scale: "
-                             "{0}".format(axis.get_scale()))
+        if scale not in ["date", "linear", "log"]:
+            raise ValueError("Unknown axis scale: {0}".format(axis.get_scale()))
 
-        props[axname + 'scale'] = scale
-        props[axname + 'lim'] = lim
-        props[axname + 'domain'] = domain
+        props[axname + "scale"] = scale
+        props[axname + "lim"] = lim
+        props[axname + "domain"] = domain
 
     return props
 
@@ -406,7 +442,7 @@ def iter_all_children(obj, skipContainers=False):
 
     if skipContainers is true, only childless objects are returned.
     """
-    if hasattr(obj, 'get_children') and len(obj.get_children()) > 0:
+    if hasattr(obj, "get_children") and len(obj.get_children()) > 0:
         for child in obj.get_children():
             if not skipContainers:
                 yield child
@@ -420,7 +456,7 @@ def iter_all_children(obj, skipContainers=False):
 def get_legend_properties(ax, legend):
     handles, labels = ax.get_legend_handles_labels()
     visible = legend.get_visible()
-    return {'handles': handles, 'labels': labels, 'visible': visible}
+    return {"handles": handles, "labels": labels, "visible": visible}
 
 
 def image_to_base64(image):
@@ -448,4 +484,4 @@ def image_to_base64(image):
     ax.axis(lim)
 
     binary_buffer.seek(0)
-    return base64.b64encode(binary_buffer.read()).decode('utf-8')
+    return base64.b64encode(binary_buffer.read()).decode("utf-8")
