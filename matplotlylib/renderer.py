@@ -190,6 +190,9 @@ class PlotlyRenderer(Renderer):
         self.current_mpl_ax = None
         self.bar_containers = None
         self.current_bars = []
+        self._patch_to_bar_container = {}
+        self._bar_container_sizes = {}
+        self._pending_container_bars = {}
         self.axis_ct = 0
         self.x_is_mpl_date = False
         self.current_is_polar = False
@@ -387,6 +390,17 @@ class PlotlyRenderer(Renderer):
             if c.__class__.__name__ == "BarContainer"
         ]
         self.current_bars = []
+        ax_patches = set(ax.patches)
+        self._patch_to_bar_container = {
+            patch: container
+            for container in self.bar_containers
+            for patch in container
+            if patch in ax_patches
+        }
+        self._bar_container_sizes = {
+            id(c): sum(1 for p in c if p in ax_patches) for c in self.bar_containers
+        }
+        self._pending_container_bars = {id(c): [] for c in self.bar_containers}
         self.current_is_polar = getattr(ax, "name", None) == "polar"
         if self.current_is_polar:
             self.msg += "  Opening polar axes\n"
@@ -495,6 +509,10 @@ class PlotlyRenderer(Renderer):
         ax -- an mpl axes object, not required at this time.
 
         """
+        for pending in self._pending_container_bars.values():
+            if pending:
+                self.current_bars.extend(pending)
+                pending.clear()
         self.draw_bars(self.current_bars)
         self.msg += "  Closing axes\n"
         self.x_is_mpl_date = False
@@ -547,7 +565,26 @@ class PlotlyRenderer(Renderer):
                 ]
             )
         for trace in mpl_traces:
-            self.draw_bar(trace)
+            if trace:
+                self.draw_bar(trace)
+
+    def _flush_completed_bar_container(self, props):
+        """Buffer a bar patch and draw its container once all patches arrive.
+
+        Flushing each container when its final patch is crawled keeps bar
+        traces in matplotlib's zorder order relative to other bar containers
+        and traces instead of appending all bars at close_axes.
+        """
+        container = self._patch_to_bar_container.get(props["mplobj"])
+        if container is None:
+            self.current_bars += [props]
+            return
+        cid = id(container)
+        pending = self._pending_container_bars[cid]
+        pending.append(props)
+        if len(pending) == self._bar_container_sizes[cid]:
+            self.draw_bar(pending)
+            pending.clear()
 
     def draw_bar(self, coll):
         """Draw a collection of similar patches as a bar chart.
@@ -902,7 +939,7 @@ class PlotlyRenderer(Renderer):
                 width=props["linestyle"]["linewidth"],
                 dash=mpltools.convert_dash(props["linestyle"]["dasharray"]),
             ),
-            layer="above",
+            layer="below" if props["linestyle"].get("zorder", 2) < 2 else "above",
         )
         self.plotly_fig["layout"]["shapes"] += (shape,)
         self.msg += "    Heck yeah, I drew that reference line\n"
@@ -1158,7 +1195,10 @@ class PlotlyRenderer(Renderer):
         self.msg += "    Attempting to draw a path\n"
         is_bar = mpltools.is_bar(self.current_mpl_ax.containers, **props)
         if is_bar:
-            self.current_bars += [props]
+            if not self.current_is_polar:
+                self._flush_completed_bar_container(props)
+            else:
+                self.current_bars += [props]
         elif isinstance(props["mplobj"], mpatches.StepPatch):
             self.msg += "    Drawing a step path\n"
             self._draw_step_path(props)

@@ -255,3 +255,23 @@ def test_legend_dots():
 def test_blended():
     fig, ax = plt.subplots()
     ax.axvline(0)
+
+
+def test_zorder_order():
+    fig, ax = plt.subplots()
+    ax.plot(range(4), "-k")  # zorder=2
+    ax.add_patch(plt.Rectangle((0, 0), 1, 2))  # zorder=1
+    ax.scatter(range(3), range(3), zorder=3)  # zorder=3
+
+    _assert_output_equal(
+        fake_renderer_output(fig, FullFakeRenderer),
+        """
+                         opening figure
+                         opening axes
+                         draw path with 4 vertices
+                         draw line with 4 points
+                         draw path collection with 3 offsets
+                         closing axes
+                         closing figure
+                         """,
+    )

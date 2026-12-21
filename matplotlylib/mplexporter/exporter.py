@@ -121,8 +121,21 @@ class Exporter(object):
     def crawl_ax(self, ax):
         """Crawl the axes and process all elements within"""
         with self.renderer.draw_axes(ax=ax, props=utils.get_axes_properties(ax)):
-            for line in ax.lines:
-                self.draw_line(ax, line)
+            lines = set(ax.lines)
+            patches = set(ax.patches)
+            collections = set(ax.collections)
+            children = [
+                child
+                for child in ax.get_children()
+                if child in lines or child in patches or child in collections
+            ]
+            for child in sorted(children, key=lambda artist: artist.get_zorder()):
+                if child in lines:
+                    self.draw_line(ax, child)
+                elif child in patches:
+                    self.draw_patch(ax, child)
+                else:
+                    self.draw_collection(ax, child)
             for text in ax.texts:
                 self.draw_text(ax, text)
             for text, ttp in zip(
@@ -135,10 +148,6 @@ class Exporter(object):
                 # TODO: process other artists
                 if isinstance(artist, matplotlib.text.Text):
                     self.draw_text(ax, artist)
-            for patch in ax.patches:
-                self.draw_patch(ax, patch)
-            for collection in ax.collections:
-                self.draw_collection(ax, collection)
             for image in ax.images:
                 self.draw_image(ax, image)
 
